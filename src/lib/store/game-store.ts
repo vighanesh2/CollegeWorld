@@ -27,6 +27,8 @@ type GameState = {
   nearLandmark: string | null;
   discovered: string[];
   sensitivity: number;
+  muted: boolean;
+  volume: number;
   quality: Quality;
   /** Currently active graphics tier (matches `quality` when manual, or auto-selected). */
   activeTier: PerfTier;
@@ -57,6 +59,9 @@ type GameState = {
   setNear: (id: string | null) => void;
   discover: (id: string) => void;
   setSensitivity: (v: number) => void;
+  setMuted: (m: boolean) => void;
+  setVolume: (v: number) => void;
+  toggleMuted: () => void;
   setQuality: (q: Quality) => void;
   setActiveTier: (t: PerfTier) => void;
   setPerfNotice: (msg: string | null) => void;
@@ -74,6 +79,8 @@ export const useGame = create<GameState>((set) => ({
   nearLandmark: null,
   discovered: [],
   sensitivity: 1,
+  muted: false,
+  volume: 0.75,
   quality: "auto",
   activeTier: initialAutoTier(),
   perfNotice: null,
@@ -103,6 +110,9 @@ export const useGame = create<GameState>((set) => ({
   discover: (id) =>
     set((s) => (s.discovered.includes(id) ? s : { discovered: [...s.discovered, id] })),
   setSensitivity: (sensitivity) => set({ sensitivity }),
+  setMuted: (muted) => set({ muted }),
+  setVolume: (volume) => set({ volume: Math.max(0, Math.min(1, volume)) }),
+  toggleMuted: () => set((s) => ({ muted: !s.muted })),
   setQuality: (quality) =>
     set((s) => ({
       quality,

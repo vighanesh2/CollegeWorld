@@ -15,6 +15,7 @@ import {
   type TierConfig,
 } from "@/lib/game/perf";
 import { live, useGame } from "@/lib/store/game-store";
+import { AudioSystem } from "./AudioSystem";
 import { Buildings } from "./Buildings";
 import { FarLawn } from "./FarLawn";
 import { Grass } from "./Grass";
@@ -146,6 +147,7 @@ function World({ shadows }: { shadows: boolean }) {
         </Suspense>
       </Physics>
       <LandmarkRings campus={campus} />
+      <AudioSystem campus={campus} />
       <ReadySignal />
     </>
   );

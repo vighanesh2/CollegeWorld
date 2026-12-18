@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
+import { unlockAudio } from "@/lib/game/audio";
 import { useGame } from "@/lib/store/game-store";
 import { HUD } from "@/components/ui/HUD";
 import { PauseMenu, StartScreen } from "@/components/ui/Menus";
@@ -25,11 +26,13 @@ export function Game() {
   const paused = useGame((s) => s.paused);
 
   const begin = useCallback(() => {
+    unlockAudio();
     useGame.getState().start();
     lockPointer();
   }, []);
 
   const resume = useCallback(() => {
+    unlockAudio();
     useGame.getState().setPaused(false);
     lockPointer();
   }, []);

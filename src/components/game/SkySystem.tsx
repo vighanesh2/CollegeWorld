@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { lookUniforms } from "@/lib/game/look-uniforms";
 import { mulberry32 } from "@/lib/game/rng";
 import {
   createSkyState,
@@ -16,6 +17,14 @@ import { live, useGame } from "@/lib/store/game-store";
 const SKY_RADIUS = 1800;
 const BODY_DIST = 1400;
 const STAR_COUNT = 1600;
+const SHADOW_HALF = 80;
+const SHADOW_DIST = 95;
+
+// Pre-allocated scratch vectors for texel-snapping the directional shadow camera (zero per-frame allocs).
+const _worldUp = new THREE.Vector3(0, 1, 0);
+const _snapRight = new THREE.Vector3();
+const _snapUp = new THREE.Vector3();
+const _snapTarget = new THREE.Vector3();
 
 const SKY_VERT = /* glsl */ `
   varying vec3 vDir;
@@ -26,40 +35,97 @@ const SKY_VERT = /* glsl */ `
 `;
 
 const SKY_FRAG = /* glsl */ `
-  uniform vec3 uZenith;
+  uniform vec3 uSkyTop;
+  uniform vec3 uSkyMid;
   uniform vec3 uHorizon;
-  uniform vec3 uGlow;
+  uniform vec3 uHorizonSun;
+  uniform vec3 uSunColor;
   uniform vec3 uSunDir;
   uniform vec3 uMoonDir;
+  uniform sampler2D uCloudMap;
+  uniform float uCloudOffset;
   uniform float uTwilight;
   uniform float uDaylight;
+  uniform float uNight;
   varying vec3 vDir;
+
+  const float TAU = 6.28318530718;
+
+  vec3 horizonColor(vec3 dir, vec3 sunDir) {
+    vec2 dXZ = dir.xz;
+    vec2 sXZ = sunDir.xz;
+    float dLen = length(dXZ);
+    float sLen = length(sXZ);
+    float toSun = (dLen > 1e-4 && sLen > 1e-4)
+      ? pow(max(dot(dXZ / dLen, sXZ / sLen), 0.0), 4.0)
+      : 0.0;
+    return mix(uHorizon, uHorizonSun, toSun);
+  }
 
   void main() {
     vec3 d = normalize(vDir);
-    float h = clamp(d.y, 0.0, 1.0);
-    // Smooth atmospheric zenith-to-horizon ramp
-    float curve = pow(h, 0.48);
-    vec3 col = mix(uHorizon, uZenith, curve);
+    vec3 sDir = normalize(uSunDir);
+    float h = clamp(d.y, -0.2, 1.0);
 
-    // Warm horizon band near sunrise/sunset, strongest toward the sun
-    float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-    float horizonBand = pow(1.0 - h, 4.5);
-    col += uGlow * horizonBand * (0.25 + 0.55 * pow(sunDot, 2.5)) * uTwilight;
+    // 3-stop painted gradient: directional horizon -> mid sky -> zenith
+    vec3 hor = horizonColor(d, sDir);
+    vec3 sky = h < 0.18
+      ? mix(hor, uSkyMid, smoothstep(0.0, 0.18, max(h, 0.0)))
+      : mix(uSkyMid, uSkyTop, smoothstep(0.18, 0.85, h));
 
-    // Soft daytime Mie-like solar haze
-    col += vec3(1.0, 0.96, 0.86) * pow(sunDot, 16.0) * 0.28 * uDaylight;
+    // Darker and deeper opposite the sun
+    float dLen = length(d.xz);
+    float sLen = length(sDir.xz);
+    float away = (dLen > 1e-4 && sLen > 1e-4)
+      ? 0.5 - 0.5 * dot(d.xz / dLen, sDir.xz / sLen)
+      : 0.5;
+    sky *= 1.0 - 0.12 * away * smoothstep(0.0, 0.5, max(h, 0.0));
 
-    // Subtle cool moonlit halo in the sky dome
+    // Soft Mie solar halo behind the clouds
+    float sunDot = max(dot(d, sDir), 0.0);
+    float sunVis = smoothstep(-0.08, 0.06, sDir.y);
+    sky += uSunColor * (0.22 * pow(sunDot, 8.0) + 0.30 * pow(sunDot, 64.0)) * sunVis;
+
+    // Subtle cool moonlit halo
     float moonDot = max(dot(d, normalize(uMoonDir)), 0.0);
     float moonVis = smoothstep(-0.08, 0.12, uMoonDir.y) * (1.0 - uDaylight * 0.85);
-    col += vec3(0.45, 0.62, 0.92) * pow(moonDot, 48.0) * 0.35 * moonVis;
+    sky += vec3(0.32, 0.48, 0.82) * pow(moonDot, 48.0) * 0.28 * moonVis;
 
-    // Darken slightly below the horizon so distant edges never glow
-    if (d.y < 0.0) {
-      col = mix(uHorizon, uHorizon * 0.45, clamp(-d.y * 4.0, 0.0, 1.0));
+    // Painted procedural cumulus panorama (R = density, G = premultiplied sunlit-crown height)
+    float cloudMask = 0.0;
+    if (d.y > 0.01) {
+      float cu = atan(d.z, d.x) / TAU + 0.5 + uCloudOffset;
+      float cv = clamp(pow(d.y, 0.72), 0.0, 1.0);
+      vec4 cl = texture2D(uCloudMap, vec2(cu, cv));
+      float cDens = cl.r;
+      float cLit = clamp(cl.g / max(cDens, 0.02), 0.0, 1.0);
+      cloudMask = cDens * smoothstep(0.03, 0.20, d.y) * smoothstep(0.99, 0.78, d.y);
+
+      // Lit from the sky palette: warm-cream lit tops, lightened-sky shade (never grey or purple)
+      float dayLift = 1.0 - uNight;
+      vec3 cloudLit = mix(uHorizonSun, vec3(1.0, 0.98, 0.93), 0.52 * uDaylight) * (0.20 + 0.84 * dayLift);
+      vec3 cloudShade = mix(sky, vec3(1.0), 0.30 * (1.0 - uNight * 0.85)) * (0.34 + 0.66 * dayLift);
+      cloudShade = mix(cloudShade, uHorizonSun * 0.78, 0.26 * uTwilight * sunDot);
+      float litMix = clamp(cLit + 0.20 * pow(sunDot, 3.0) * dayLift, 0.0, 1.0);
+      vec3 cloudCol = mix(cloudShade, cloudLit, litMix);
+      sky = mix(sky, cloudCol, cloudMask * mix(0.88, 0.42, uNight));
     }
-    gl_FragColor = vec4(col, 1.0);
+
+    // Crisp HDR sun disc softly veiled by passing clouds
+    sky += uSunColor * smoothstep(0.9992, 0.99958, sunDot) * 4.0 * sunVis * (1.0 - cloudMask * 0.65);
+
+    // Darken gently below the horizon so distant seams never glow
+    if (d.y < 0.0) {
+      sky = mix(hor, hor * 0.52, clamp(-d.y * 4.0, 0.0, 1.0));
+    }
+
+    // Soft shoulder rolloff above 0.95 so the HDR sun disc pales cleanly to warm white
+    // without shifting the horizon color used by <fogExp2> and directional fog.
+    vec3 excess = max(sky - vec3(0.95), vec3(0.0));
+    sky = min(sky, vec3(0.95)) + 0.05 * (1.0 - exp(-excess * 1.6));
+
+    gl_FragColor = vec4(sky, 1.0);
+    #include <colorspace_fragment>
   }
 `;
 
@@ -77,6 +143,116 @@ function makeRadialGlowTexture(inner: string, mid: string, outer: string): THREE
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/**
+ * Paint a seamlessly tiling 1024x512 procedural cumulus cloud panorama once.
+ * Encodes density in `R` and premultiplied sunlit-crown height in `G` (un-premultiplied in GLSL
+ * so soft cloud edges have zero dark fringes).
+ */
+function makeCloudPanorama(): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 512;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "rgb(0,0,0)";
+  ctx.fillRect(0, 0, W, H);
+
+  const rand = mulberry32(40811955);
+
+  const drawPuff = (cx: number, cy: number, rx: number, ry: number, lit: number, alpha: number) => {
+    const gVal = Math.max(0, Math.min(255, Math.round(lit * 255)));
+    for (const ox of [-W, 0, W]) {
+      const px = cx + ox;
+      if (px + rx < 0 || px - rx > W) continue;
+      ctx.save();
+      ctx.translate(px, cy);
+      ctx.scale(rx, ry);
+      const grad = ctx.createRadialGradient(0, -0.1, 0.08, 0, 0, 1);
+      grad.addColorStop(0, `rgba(255,${gVal},0,${alpha.toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(255,${gVal},0,${(alpha * 0.58).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(255,${gVal},0,0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  };
+
+  // High wispy cirrus streaks (upper band, canvas y near 0 = zenith)
+  for (let i = 0; i < 26; i++) {
+    const x = rand() * W;
+    const y = (0.08 + rand() * 0.34) * H;
+    const rx = 48 + rand() * 92;
+    const ry = 5 + rand() * 11;
+    drawPuff(x, y, rx, ry, 0.84 + rand() * 0.14, 0.12 + rand() * 0.12);
+  }
+
+  // Soft layered cumulus banks (mid-to-low sky; flat shaded base, billowing sunlit crowns)
+  const banks = 34;
+  for (let i = 0; i < banks; i++) {
+    const bx = rand() * W;
+    // Keep clear of the very bottom horizon seam and zenith pole
+    const by = (0.28 + rand() * 0.54) * H;
+    const scale = (0.65 + rand() * 0.85) * (0.75 + 0.45 * (by / H));
+    const span = (46 + rand() * 68) * scale;
+    const baseRy = (14 + rand() * 16) * scale;
+
+    // 1. Soft shaded underside belt
+    const underCount = 4 + Math.floor(rand() * 3);
+    for (let j = 0; j < underCount; j++) {
+      const t = underCount > 1 ? j / (underCount - 1) - 0.5 : 0;
+      const px = bx + t * span * 1.4 + (rand() - 0.5) * 14 * scale;
+      const py = by + (rand() - 0.3) * 5 * scale;
+      drawPuff(px, py, (26 + rand() * 22) * scale, baseRy, 0.24 + rand() * 0.18, 0.42 + rand() * 0.22);
+    }
+
+    // 2. Mid-body puffs building outward
+    const midCount = 5 + Math.floor(rand() * 4);
+    for (let j = 0; j < midCount; j++) {
+      const t = (rand() - 0.5) * 1.5;
+      const arch = Math.max(0.15, 1 - t * t);
+      const px = bx + t * span;
+      const py = by - (6 + rand() * 14 * arch) * scale;
+      drawPuff(
+        px,
+        py,
+        (22 + rand() * 24) * scale * (0.75 + 0.3 * arch),
+        (16 + rand() * 16) * scale * (0.75 + 0.35 * arch),
+        0.54 + rand() * 0.24,
+        0.48 + rand() * 0.24,
+      );
+    }
+
+    // 3. Bright sunlit cumulus domes near the crown
+    const topCount = 3 + Math.floor(rand() * 4);
+    for (let j = 0; j < topCount; j++) {
+      const t = (rand() - 0.5) * 1.1;
+      const arch = Math.max(0.25, 1 - t * t * 1.1);
+      const px = bx + t * span * 0.85;
+      const py = by - (16 + rand() * 20 * arch) * scale;
+      drawPuff(
+        px,
+        py,
+        (18 + rand() * 22) * scale * arch,
+        (14 + rand() * 18) * scale * arch,
+        0.84 + rand() * 0.16,
+        0.52 + rand() * 0.28,
+      );
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
 }
 
 /** Procedural cratered full-moon disc texture (no external image needed). */
@@ -160,7 +336,8 @@ function makeStarGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Dynamic sky dome, sun, cratered moon, starfield, fog, and sun/moon directional lighting.
+ * Dynamic painted sky dome with drifting procedural cumulus clouds, cratered moon, starfield,
+ * exponential aerial fog, shared `lookUniforms` sync, and texel-snapped sun/moon shadows.
  * Automatically tracks the user's local clock in "auto" mode and transitions smoothly when
  * switching between Auto, Day, and Night.
  */
@@ -172,13 +349,10 @@ export function SkySystem({
   shadowMapSize?: 1024 | 2048;
 }) {
   const bgRef = useRef<THREE.Color>(null);
-  const fogRef = useRef<THREE.Fog>(null);
+  const fogRef = useRef<THREE.FogExp2>(null);
   const domeRef = useRef<THREE.Mesh>(null);
   const starsRef = useRef<THREE.Points>(null);
-  const sunGroupRef = useRef<THREE.Group>(null);
   const moonGroupRef = useRef<THREE.Group>(null);
-  const sunGlowMatRef = useRef<THREE.SpriteMaterial>(null);
-  const sunDiscMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const moonDiscMatRef = useRef<THREE.SpriteMaterial>(null);
   const moonGlowMatRef = useRef<THREE.SpriteMaterial>(null);
   const starMatRef = useRef<THREE.PointsMaterial>(null);
@@ -189,14 +363,20 @@ export function SkySystem({
   const stateRef = useRef(createSkyState());
 
   const resources = useMemo(() => {
+    const cloudTex = makeCloudPanorama();
     const uniforms = {
-      uZenith: { value: new THREE.Color("#3b80d4") },
-      uHorizon: { value: new THREE.Color("#c7e0f7") },
-      uGlow: { value: new THREE.Color("#fff3d4") },
+      uSkyTop: { value: new THREE.Color("#296dc4") },
+      uSkyMid: { value: new THREE.Color("#69a4e0") },
+      uHorizon: { value: new THREE.Color("#c9e0f4") },
+      uHorizonSun: { value: new THREE.Color("#f8e6c8") },
+      uSunColor: { value: new THREE.Color("#fff0d4") },
       uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) },
       uMoonDir: { value: new THREE.Vector3(-0.4, -0.8, -0.4) },
+      uCloudMap: { value: cloudTex },
+      uCloudOffset: { value: 0 },
       uTwilight: { value: 0 },
       uDaylight: { value: 1 },
+      uNight: { value: 0 },
     };
     const skyMat = new THREE.ShaderMaterial({
       vertexShader: SKY_VERT,
@@ -206,11 +386,6 @@ export function SkySystem({
       depthWrite: false,
       fog: false,
     });
-    const sunGlowTex = makeRadialGlowTexture(
-      "rgba(255, 252, 232, 0.95)",
-      "rgba(255, 224, 150, 0.36)",
-      "rgba(255, 180, 90, 0)",
-    );
     const moonGlowTex = makeRadialGlowTexture(
       "rgba(210, 228, 255, 0.55)",
       "rgba(130, 172, 240, 0.16)",
@@ -218,13 +393,13 @@ export function SkySystem({
     );
     const moonTex = makeMoonTexture();
     const starGeom = makeStarGeometry();
-    return { uniforms, skyMat, sunGlowTex, moonGlowTex, moonTex, starGeom };
+    return { skyMat, cloudTex, moonGlowTex, moonTex, starGeom };
   }, []);
 
   useEffect(() => {
     return () => {
       resources.skyMat.dispose();
-      resources.sunGlowTex.dispose();
+      resources.cloudTex.dispose();
       resources.moonGlowTex.dispose();
       resources.moonTex.dispose();
       resources.starGeom.dispose();
@@ -268,8 +443,25 @@ export function SkySystem({
 
     const hour = hourRef.current;
     const st = updateSkyState(hour, stateRef.current);
+    const elapsed = clock.getElapsedTime();
     live.hour = hour;
     live.nightFactor = st.night;
+
+    // Sync shared look uniforms for all patched building & terrain materials (zero allocations)
+    lookUniforms.uSunDir.value.copy(st.sunDir);
+    lookUniforms.uSunTint.value.copy(st.sunTint);
+    lookUniforms.uShadeMul.value.copy(st.shadeMul);
+    lookUniforms.uBounce.value.copy(st.bounce);
+    lookUniforms.uHorizon.value.copy(st.horizon);
+    lookUniforms.uHorizonSun.value.copy(st.horizonSun);
+    lookUniforms.uFog.value.set(
+      0.00022 + st.night * 0.00016,
+      0.00008 + st.night * 0.00004,
+      1 / 35,
+      0.88 + st.night * 0.02,
+    );
+    lookUniforms.uFogDesat.value = 0.18 * (1 - st.night * 0.35);
+    lookUniforms.uNight.value = st.night;
 
     // Keep sky dome and stars centered on the camera so they stay infinitely distant.
     const cx = camera.position.x;
@@ -278,7 +470,6 @@ export function SkySystem({
     if (domeRef.current) domeRef.current.position.set(cx, cy, cz);
     if (starsRef.current) {
       starsRef.current.position.set(cx, cy, cz);
-      // Gentle diurnal star rotation tied to hour
       starsRef.current.rotation.y = (hour / 24) * Math.PI * 2;
       starsRef.current.visible = st.starOpacity > 0.01;
     }
@@ -287,34 +478,17 @@ export function SkySystem({
     const mat = domeRef.current?.material as THREE.ShaderMaterial | undefined;
     if (mat) {
       const u = mat.uniforms;
-      (u.uZenith.value as THREE.Color).copy(st.zenith);
+      (u.uSkyTop.value as THREE.Color).copy(st.zenith);
+      (u.uSkyMid.value as THREE.Color).copy(st.skyMid);
       (u.uHorizon.value as THREE.Color).copy(st.horizon);
-      (u.uGlow.value as THREE.Color).copy(st.glow);
+      (u.uHorizonSun.value as THREE.Color).copy(st.horizonSun);
+      (u.uSunColor.value as THREE.Color).copy(st.glow);
       (u.uSunDir.value as THREE.Vector3).copy(st.sunDir);
       (u.uMoonDir.value as THREE.Vector3).copy(st.moonDir);
+      u.uCloudOffset.value = (elapsed * 0.0018) % 1;
       u.uTwilight.value = st.twilight;
       u.uDaylight.value = st.daylight;
-    }
-
-    // Sun disc + corona halo
-    const sunVis = st.sunElev > -0.09;
-    if (sunGroupRef.current) {
-      sunGroupRef.current.visible = sunVis;
-      if (sunVis) {
-        sunGroupRef.current.position.set(
-          cx + st.sunDir.x * BODY_DIST,
-          cy + st.sunDir.y * BODY_DIST,
-          cz + st.sunDir.z * BODY_DIST,
-        );
-      }
-    }
-    if (sunDiscMatRef.current) {
-      sunDiscMatRef.current.color.set("#fff8dc").lerp(st.keyColor, st.twilight * 0.55);
-      sunDiscMatRef.current.opacity = Math.max(0, Math.min(1, (st.sunElev + 0.06) / 0.12));
-    }
-    if (sunGlowMatRef.current) {
-      sunGlowMatRef.current.color.copy(st.glow);
-      sunGlowMatRef.current.opacity = Math.max(0, Math.min(1, (st.sunElev + 0.08) / 0.16)) * (0.78 + st.twilight * 0.22);
+      u.uNight.value = st.night;
     }
 
     // Moon disc + cool silvery halo
@@ -335,17 +509,16 @@ export function SkySystem({
 
     // Stars (subtle gentle shimmer)
     if (starMatRef.current) {
-      starMatRef.current.opacity = st.starOpacity * (0.88 + Math.sin(clock.getElapsedTime() * 1.3) * 0.08);
+      starMatRef.current.opacity = st.starOpacity * (0.88 + Math.sin(elapsed * 1.3) * 0.08);
     }
 
-    // Scene background & fog
+    // Scene background & exponential fog (for unpatched trees, impostors, cars, grass)
     if (bgRef.current) {
       bgRef.current.copy(st.fog);
     }
     if (fogRef.current) {
       fogRef.current.color.copy(st.fog);
-      fogRef.current.near = 210 + st.daylight * 50;
-      fogRef.current.far = 1100 + st.daylight * 350;
+      fogRef.current.density = 0.00055 + st.night * 0.00028;
     }
 
     // Hemisphere fill light
@@ -355,14 +528,32 @@ export function SkySystem({
       hemiRef.current.intensity = st.hemiIntensity;
     }
 
-    // Directional key light (sun by day, moon by night) following the camera for crisp shadows
+    // Directional key light (sun by day, moon by night), texel-snapped in light space
+    // so shadows never shimmer or crawl while the player moves.
     if (keyRef.current) {
-      keyRef.current.position.set(
-        cx + st.keyDir.x * 95,
-        cy + st.keyDir.y * 95,
-        cz + st.keyDir.z * 95,
+      const dir = st.keyDir;
+      const texelSize = (SHADOW_HALF * 2) / shadowMapSize;
+      if (Math.abs(dir.y) > 0.99) _worldUp.set(0, 0, 1);
+      else _worldUp.set(0, 1, 0);
+
+      _snapRight.crossVectors(_worldUp, dir).normalize();
+      _snapUp.crossVectors(dir, _snapRight).normalize();
+
+      const tx = cx;
+      const ty = cy - 10;
+      const tz = cz;
+      const uCoord = Math.round((tx * _snapRight.x + ty * _snapRight.y + tz * _snapRight.z) / texelSize) * texelSize;
+      const vCoord = Math.round((tx * _snapUp.x + ty * _snapUp.y + tz * _snapUp.z) / texelSize) * texelSize;
+      const wCoord = tx * dir.x + ty * dir.y + tz * dir.z;
+
+      _snapTarget.set(
+        _snapRight.x * uCoord + _snapUp.x * vCoord + dir.x * wCoord,
+        _snapRight.y * uCoord + _snapUp.y * vCoord + dir.y * wCoord,
+        _snapRight.z * uCoord + _snapUp.z * vCoord + dir.z * wCoord,
       );
-      keyRef.current.target.position.set(cx, cy - 10, cz);
+
+      keyRef.current.target.position.copy(_snapTarget);
+      keyRef.current.position.copy(_snapTarget).addScaledVector(dir, SHADOW_DIST);
       keyRef.current.target.updateMatrixWorld();
       keyRef.current.color.copy(st.keyColor);
       keyRef.current.intensity = st.keyIntensity;
@@ -371,12 +562,12 @@ export function SkySystem({
 
   return (
     <>
-      <color ref={bgRef} attach="background" args={["#b9d4ef"]} />
-      <fog ref={fogRef} attach="fog" args={["#c7dcef", 250, 1400]} />
+      <color ref={bgRef} attach="background" args={["#c7dff5"]} />
+      <fogExp2 ref={fogRef} attach="fog" args={["#c7dff5", 0.00055]} />
 
-      {/* Atmospheric gradient sky dome */}
+      {/* Painted 3-stop atmospheric sky dome with procedural cumulus clouds */}
       <mesh ref={domeRef} material={resources.skyMat} frustumCulled={false} renderOrder={-10}>
-        <sphereGeometry args={[SKY_RADIUS, 32, 20]} />
+        <sphereGeometry args={[SKY_RADIUS, 48, 28]} />
       </mesh>
 
       {/* Starfield */}
@@ -392,25 +583,6 @@ export function SkySystem({
           fog={false}
         />
       </points>
-
-      {/* Visible sun disc + glow halo */}
-      <group ref={sunGroupRef}>
-        <sprite scale={[360, 360, 1]} frustumCulled={false} renderOrder={-8}>
-          <spriteMaterial
-            ref={sunGlowMatRef}
-            map={resources.sunGlowTex}
-            transparent
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-            toneMapped={false}
-            fog={false}
-          />
-        </sprite>
-        <mesh frustumCulled={false} renderOrder={-7}>
-          <sphereGeometry args={[48, 24, 24]} />
-          <meshBasicMaterial ref={sunDiscMatRef} color="#fff8dc" transparent depthWrite={false} toneMapped={false} fog={false} />
-        </mesh>
-      </group>
 
       {/* Visible cratered moon disc + cool halo */}
       <group ref={moonGroupRef}>
@@ -437,18 +609,18 @@ export function SkySystem({
         </sprite>
       </group>
 
-      {/* Dynamic hemisphere + sun/moon directional light */}
-      <hemisphereLight ref={hemiRef} args={["#dbeaff", "#8a9278", 1.15]} />
+      {/* Dynamic hemisphere + texel-snapped sun/moon directional light */}
+      <hemisphereLight ref={hemiRef} args={["#dce9fa", "#8d9470", 1.32]} />
       <directionalLight
         ref={keyRef}
         intensity={2.4}
-        color="#fff4e0"
+        color="#fff0d4"
         castShadow={shadows}
         shadow-mapSize={[shadowMapSize, shadowMapSize]}
-        shadow-camera-left={-80}
-        shadow-camera-right={80}
-        shadow-camera-top={80}
-        shadow-camera-bottom={-80}
+        shadow-camera-left={-SHADOW_HALF}
+        shadow-camera-right={SHADOW_HALF}
+        shadow-camera-top={SHADOW_HALF}
+        shadow-camera-bottom={-SHADOW_HALF}
         shadow-camera-near={1}
         shadow-camera-far={300}
         shadow-bias={-0.0004}

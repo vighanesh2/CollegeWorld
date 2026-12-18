@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { BuildingData, XZ } from "./campus-data";
+import { applyLookToMaterial } from "./look-uniforms";
 import {
   boardBattenTexture,
   brickGrayTexture,
@@ -278,16 +279,20 @@ export function wallMat(surface: WallSurface, hex: string, repeat = 0.5, roughne
       texCache.set(texKey, map);
     }
   }
-  const m = new THREE.MeshStandardMaterial({ color: hex, map, roughness, metalness });
+  const effectiveRoughness =
+    metalness === 0 && surface !== "flat" ? Math.min(0.95, Math.max(0.9, roughness)) : roughness;
+  const m = new THREE.MeshStandardMaterial({ color: hex, map, roughness: effectiveRoughness, metalness });
+  applyLookToMaterial(m, { bounce: 1.0, gradMinY: -2, gradMaxY: 14, gradDark: 0.14 });
   matCache.set(key, m);
   return m;
 }
 
-export function glassMat(hex = "#26323a", roughness = 0.18, metalness = 0.45) {
+export function glassMat(hex = "#2c3b47", roughness = 0.22, metalness = 0.35) {
   const key = `glass|${hex}|${roughness}|${metalness}`;
   const hit = matCache.get(key);
   if (hit) return hit;
   const m = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness, side: THREE.DoubleSide });
+  applyLookToMaterial(m, { isGlass: true, bounce: 0.3 });
   matCache.set(key, m);
   return m;
 }

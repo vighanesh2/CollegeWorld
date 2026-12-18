@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { RigidBody, TrimeshCollider } from "@react-three/rapier";
 import type { BuildingData, BuildingKind, Campus } from "@/lib/game/campus-data";
 import { brickTexture } from "@/lib/game/textures";
+import { applyLookToMaterial } from "@/lib/game/look-uniforms";
 import { AcademicQuadProps, AnnaRubin, Salten, Schure, Theobald } from "./buildings/AcademicQuad";
 import { Ferentinos, RecreationHall, Sac } from "./buildings/CoreEast";
 import {
@@ -189,16 +190,17 @@ export function Buildings({ campus }: { campus: Campus }) {
     const parts = campus.buildings.map((b) => {
       const g = extrude(b);
       const h = hash(b.id);
-      let wall: THREE.Material;
+      let wall: THREE.MeshStandardMaterial;
       if (b.kind === "mansion") {
         // Red brick (reference photo); trim, roof and windows come from <Mansion>.
-        wall = new THREE.MeshStandardMaterial({ map: brick, color: "#f4e4dc", roughness: 0.9 });
+        wall = new THREE.MeshStandardMaterial({ map: brick, color: "#f4e4dc", roughness: 0.92 });
       } else if (b.kind === "house") {
-        wall = new THREE.MeshStandardMaterial({ color: HOUSE_WALLS[Math.floor(h * 4)], roughness: 0.9 });
+        wall = new THREE.MeshStandardMaterial({ color: HOUSE_WALLS[Math.floor(h * 4)], roughness: 0.92 });
       } else {
-        wall = new THREE.MeshStandardMaterial({ map: brick, color: WALL_TINTS[Math.floor(h * 4)], roughness: 0.9 });
+        wall = new THREE.MeshStandardMaterial({ map: brick, color: WALL_TINTS[Math.floor(h * 4)], roughness: 0.92 });
       }
-      const roof = new THREE.MeshStandardMaterial({ color: "#8d8a84", roughness: 0.95 });
+      applyLookToMaterial(wall, { bounce: 1.0, gradMinY: -2, gradMaxY: 14, gradDark: 0.14 });
+      const roof = applyLookToMaterial(new THREE.MeshStandardMaterial({ color: "#8d8a84", roughness: 0.95 }), { bounce: 0.2 });
       return { b, g, mats: [roof, wall], col: trimesh(g), roofColor: ROOFS[Math.floor(h * 3)] };
     });
     return { parts, brick };

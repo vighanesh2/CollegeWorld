@@ -6,6 +6,7 @@ import { RigidBody, TrimeshCollider } from "@react-three/rapier";
 import type { Campus } from "@/lib/game/campus-data";
 import { TERRAIN_GROUPS } from "@/lib/game/collision-groups";
 import { paintGround } from "@/lib/game/ground-paint";
+import { applyLookToMaterial } from "@/lib/game/look-uniforms";
 import { grassTexture } from "@/lib/game/textures";
 
 /** USGS 3DEP terrain mesh draped with the painted OSM ground cover, plus a matching trimesh collider. */
@@ -75,6 +76,8 @@ export function Terrain({ campus }: { campus: Campus }) {
           diffuseColor.rgb *= 0.72 + 0.5 * (0.6 * dA + 0.4 * dB);`,
         );
     };
+    material.customProgramCacheKey = () => "terrain-detail";
+    applyLookToMaterial(material, { bounce: 0.25 });
 
     return { geometry: g, vertices: pos, indices: idx, material, texture: tex, detail };
   }, [campus]);

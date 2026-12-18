@@ -23,7 +23,7 @@ const CENTER_TO_FEET = HALF_HEIGHT + RADIUS;
 const WALK = 4.2;
 const RUN = 8.5;
 const JUMP = 5.8;
-const MIN_ZOOM = 2.5;
+const MIN_ZOOM = 2.2;
 const MAX_ZOOM = 14;
 
 /** Rider placement on the bicycle (vehicle-local): over the saddle, feet origin just below the axle line. */
@@ -49,7 +49,7 @@ export function Player({ campus }: { campus: Campus }) {
   const avatar = useRef<THREE.Group>(null);
   const { rapier, world } = useRapier();
   const camera = useThree((s) => s.camera);
-  const cam = useRef({ yaw: campus.spawn.facing + Math.PI, pitch: 0.28, zoom: 7, dist: 7 });
+  const cam = useRef({ yaw: campus.spawn.facing + Math.PI, pitch: 0.22, zoom: 4.8, dist: 4.8 });
 
   // Development-only hook for automated testing: teleport and read player/camera state.
   useEffect(() => {

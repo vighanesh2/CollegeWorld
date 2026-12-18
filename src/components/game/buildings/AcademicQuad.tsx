@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import type { BuildingEdge } from "@/lib/game/building-geom";
+import { applyLookToMaterial } from "@/lib/game/look-uniforms";
 import {
   edgeFacing,
   edgesFacing,
@@ -207,20 +208,23 @@ function pushLouveredUnit(
 export function AnnaRubin({ b, campus }: BuildingProps) {
   const mats = useMemo(
     () => ({
-      brick: wallMat("brick", "#8C684C", 0.5),
+      brick: wallMat("brick", "#9E785A", 0.5),
       roof: wallMat("flat", "#62605C", 1, 0.94),
-      fascia: wallMat("stucco", "#D8C6AB", 0.35, 0.86),
-      coping: wallMat("flat", "#2E2A26", 1, 0.45, 0.55),
+      fascia: wallMat("stucco", "#DFCBB2", 0.35, 0.88),
+      coping: wallMat("flat", "#36322E", 1, 0.45, 0.55),
       backing: wallMat("flat", "#141618", 1, 0.95),
       frame: wallMat("flat", "#2C2A28", 1, 0.42, 0.5),
       silver: wallMat("flat", "#D0D3D6", 1, 0.3, 0.78),
-      concrete: wallMat("flat", "#B8B2A8", 1, 0.92),
+      concrete: wallMat("flat", "#C0B9AF", 1, 0.92),
       hvac: wallMat("flat", "#4A4E52", 1, 0.6, 0.35),
-      glass: new THREE.MeshStandardMaterial({
-        color: "#1F2A32",
-        roughness: 0.14,
-        metalness: 0.58,
-      }),
+      glass: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: "#283742",
+          roughness: 0.18,
+          metalness: 0.38,
+        }),
+        { isGlass: true, bounce: 0.3 },
+      ),
     }),
     [],
   );
@@ -311,24 +315,27 @@ export function AnnaRubin({ b, campus }: BuildingProps) {
 export function Theobald({ b, campus }: BuildingProps) {
   const mats = useMemo(
     () => ({
-      brick: wallMat("brick", "#8F6E54", 0.5),
-      annexBrick: wallMat("brick", "#A87254", 0.5),
+      brick: wallMat("brick", "#A27E60", 0.5),
+      annexBrick: wallMat("brick", "#B88060", 0.5),
       roof: wallMat("flat", "#62605C", 1, 0.94),
-      fascia: wallMat("stucco", "#D8C6AB", 0.35, 0.86),
-      coping: wallMat("flat", "#2E2A26", 1, 0.45, 0.55),
+      fascia: wallMat("stucco", "#DFCBB2", 0.35, 0.88),
+      coping: wallMat("flat", "#36322E", 1, 0.45, 0.55),
       backing: wallMat("flat", "#141618", 1, 0.95),
       frame: wallMat("flat", "#2C2A28", 1, 0.42, 0.5),
       silver: wallMat("flat", "#D0D3D6", 1, 0.3, 0.78),
-      concrete: wallMat("flat", "#B8B2A8", 1, 0.92),
+      concrete: wallMat("flat", "#C0B9AF", 1, 0.92),
       penthouse: wallMat("stucco", "#C6C4BE", 0.3, 0.85),
       hvacSilver: wallMat("flat", "#B8BDC2", 1, 0.36, 0.65),
       hvacDark: wallMat("flat", "#4A4E52", 1, 0.6, 0.35),
       louver: wallMat("flat", "#3A3E42", 1, 0.55, 0.4),
-      glass: new THREE.MeshStandardMaterial({
-        color: "#1F2A32",
-        roughness: 0.14,
-        metalness: 0.58,
-      }),
+      glass: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: "#283742",
+          roughness: 0.18,
+          metalness: 0.38,
+        }),
+        { isGlass: true, bounce: 0.3 },
+      ),
     }),
     [],
   );
@@ -536,11 +543,11 @@ function pushMultiPaneWindow(
 export function Schure({ b, campus }: BuildingProps) {
   const mats = useMemo(
     () => ({
-      brick: wallMat("brick", "#906C4E", 0.5),
+      brick: wallMat("brick", "#A37C5C", 0.5),
       roof: wallMat("flat", "#605D58", 1, 0.94),
       coping: wallMat("flat", "#C8C9C4", 1, 0.34, 0.72),
-      precast: wallMat("stucco", "#D4C8B2", 0.35, 0.85),
-      spandrel: wallMat("stucco", "#CBBFA8", 0.35, 0.88),
+      precast: wallMat("stucco", "#DCD0BC", 0.35, 0.88),
+      spandrel: wallMat("stucco", "#D2C6B0", 0.35, 0.9),
       concrete: wallMat("flat", "#C4BCAE", 1, 0.88),
       blinds: wallMat("flat", "#D8D6D0", 1, 0.92),
       backing: wallMat("flat", "#181C20", 1, 0.95),
@@ -548,20 +555,26 @@ export function Schure({ b, campus }: BuildingProps) {
       silver: wallMat("flat", "#D0D3D6", 1, 0.28, 0.8),
       penthouse: wallMat("flat", "#A8ADB2", 1, 0.46, 0.55),
       louver: wallMat("flat", "#3A3E42", 1, 0.55, 0.4),
-      glass: new THREE.MeshStandardMaterial({
-        color: "#2A353D",
-        roughness: 0.12,
-        metalness: 0.62,
-        transparent: true,
-        opacity: 0.64,
-      }),
-      doorGlass: new THREE.MeshStandardMaterial({
-        color: "#243038",
-        roughness: 0.12,
-        metalness: 0.6,
-        transparent: true,
-        opacity: 0.78,
-      }),
+      glass: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: "#2F3D47",
+          roughness: 0.16,
+          metalness: 0.4,
+          transparent: true,
+          opacity: 0.68,
+        }),
+        { isGlass: true, bounce: 0.3 },
+      ),
+      doorGlass: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: "#2A3842",
+          roughness: 0.16,
+          metalness: 0.38,
+          transparent: true,
+          opacity: 0.8,
+        }),
+        { isGlass: true, bounce: 0.3 },
+      ),
     }),
     [],
   );
@@ -848,24 +861,27 @@ export function Schure({ b, campus }: BuildingProps) {
 export function Salten({ b, campus }: BuildingProps) {
   const mats = useMemo(
     () => ({
-      brick: wallMat("brick", "#262B32", 0.5),
-      roof: wallMat("flat", "#2B2E33", 1, 0.94),
+      brick: wallMat("brick", "#3A4048", 0.5),
+      roof: wallMat("flat", "#34383E", 1, 0.94),
       coping: wallMat("flat", "#AEB3B8", 1, 0.36, 0.7),
-      soffit: wallMat("flat", "#C8CCC8", 1, 0.85),
-      mullion: wallMat("flat", "#1A1D21", 1, 0.4, 0.55),
+      soffit: wallMat("flat", "#D2D6D2", 1, 0.85),
+      mullion: wallMat("flat", "#22262B", 1, 0.4, 0.55),
       trim: wallMat("flat", "#BCC0C4", 1, 0.28, 0.8),
       blinds: wallMat("flat", "#B8C0C4", 1, 0.9),
       backing: wallMat("flat", "#121518", 1, 0.95),
       concrete: wallMat("flat", "#A6AAB0", 1, 0.9),
-      screen: wallMat("flat", "#25292E", 1, 0.52, 0.45),
-      slat: wallMat("flat", "#171A1E", 1, 0.55, 0.4),
-      glass: new THREE.MeshStandardMaterial({
-        color: "#232B32",
-        roughness: 0.1,
-        metalness: 0.65,
-        transparent: true,
-        opacity: 0.68,
-      }),
+      screen: wallMat("flat", "#2E3339", 1, 0.52, 0.45),
+      slat: wallMat("flat", "#1E2227", 1, 0.55, 0.4),
+      glass: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: "#2B353E",
+          roughness: 0.16,
+          metalness: 0.42,
+          transparent: true,
+          opacity: 0.7,
+        }),
+        { isGlass: true, bounce: 0.3 },
+      ),
     }),
     [],
   );
@@ -1050,7 +1066,7 @@ export function Salten({ b, campus }: BuildingProps) {
 export function AcademicQuadProps({ campus }: { campus: Campus }) {
   const mats = useMemo(
     () => ({
-      brick: wallMat("brick", "#7A5440", 0.55),
+      brick: wallMat("brick", "#926850", 0.55),
       concrete: wallMat("flat", "#C0B8AC", 1, 0.9),
       nyitBlue: wallMat("flat", "#2E5B9A", 1, 0.55, 0.1),
       basinFloor: wallMat("flat", "#1B3A63", 1, 0.65, 0.1),

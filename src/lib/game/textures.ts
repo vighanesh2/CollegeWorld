@@ -52,23 +52,39 @@ export function brickTexture() {
 }
 
 /**
- * Neutral grayscale running-bond brick (high luminance ~0.92–1.0 in sRGB) so Three.js
- * `material.color` reproduces the target sRGB brick albedo faithfully in both sun and shade.
+ * Neutral grayscale running-bond brick (high luminance ~0.88–1.0 in sRGB) so Three.js
+ * `material.color` reproduces the target sRGB brick albedo faithfully in both sun and shade,
+ * with soft natural mortar contrast and brick-to-brick tone variation readable at 10–40 m.
  */
 export function brickGrayTexture() {
   return make("brick-gray", 256, (ctx, s) => {
     const rand = mulberry32(7);
-    ctx.fillStyle = "#f2f1ee";
+    // Slightly recessed warm-neutral mortar (~0.88 sRGB)
+    ctx.fillStyle = "#e1e0db";
     ctx.fillRect(0, 0, s, s);
     const rows = 26;
     const bh = s / rows;
     const bw = s / 8;
     for (let r = 0; r < rows; r++) {
       const off = r % 2 ? bw / 2 : 0;
+      const rowShift = (rand() - 0.5) * 4;
       for (let c = -1; c < 9; c++) {
-        const v = Math.min(255, Math.round(226 + rand() * 29));
-        ctx.fillStyle = `rgb(${v},${v},${v})`;
-        ctx.fillRect(c * bw + off + 1, r * bh + 1, bw - 2, bh - 2);
+        // Gentle per-brick tonal spread in [231, 255] (~0.91–1.0 sRGB) with occasional subtle accent brick
+        const accent = rand() < 0.1 ? -7 : 0;
+        const base = Math.max(226, Math.min(255, Math.round(234 + rand() * 21 + rowShift + accent)));
+        const warm = Math.round((rand() - 0.45) * 3);
+        const rr = Math.max(224, Math.min(255, base + warm));
+        const gg = base;
+        const bb = Math.max(224, Math.min(255, base - warm));
+        const x = c * bw + off + 1;
+        const y = r * bh + 1;
+        const w = bw - 2;
+        const h = bh - 2;
+        ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+        ctx.fillRect(x, y, w, h);
+        // Subtle soft top-edge highlight so courses read cleanly at distance without harsh lines
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        ctx.fillRect(x, y, w, 1);
       }
     }
   });

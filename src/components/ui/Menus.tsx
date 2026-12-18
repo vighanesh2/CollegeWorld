@@ -61,6 +61,11 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
 export function PauseMenu({ onResume }: { onResume: () => void }) {
   const sensitivity = useGame((s) => s.sensitivity);
   const setSensitivity = useGame((s) => s.setSensitivity);
+  const muted = useGame((s) => s.muted);
+  const volume = useGame((s) => s.volume);
+  const setMuted = useGame((s) => s.setMuted);
+  const setVolume = useGame((s) => s.setVolume);
+  const toggleMuted = useGame((s) => s.toggleMuted);
   const quality = useGame((s) => s.quality);
   const setQuality = useGame((s) => s.setQuality);
   const activeTier = useGame((s) => s.activeTier);
@@ -122,6 +127,45 @@ export function PauseMenu({ onResume }: { onResume: () => void }) {
                 className="mt-2.5 w-full cursor-pointer accent-white"
               />
             </label>
+
+            <div className="mt-5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="pause-sound-volume"
+                  className="text-[11px] font-medium uppercase tracking-[0.12em] text-white/60"
+                >
+                  Sound
+                </label>
+                <span className="font-mono text-xs tabular-nums text-[#f5f5f2]">
+                  {muted ? "Muted" : `${Math.round(volume * 100)}%`}
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-center gap-3">
+                <button
+                  type="button"
+                  aria-pressed={muted}
+                  aria-label={muted ? "Unmute sound" : "Mute sound"}
+                  onClick={toggleMuted}
+                  className="w-16 shrink-0 cursor-pointer rounded-[2px] border border-white/10 bg-white/[0.06] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-[background-color,color] duration-150 hover:bg-white/[0.12] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/90"
+                >
+                  {muted ? "Unmute" : "Mute"}
+                </button>
+                <input
+                  id="pause-sound-volume"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={muted ? 0 : volume}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setVolume(next);
+                    if (muted && next > 0) setMuted(false);
+                  }}
+                  className="w-full cursor-pointer accent-white"
+                />
+              </div>
+            </div>
 
             <fieldset className="mt-5">
               <legend className="w-full">
