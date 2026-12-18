@@ -1,0 +1,211 @@
+import * as THREE from "three";
+import { mulberry32 } from "./rng";
+
+/** Procedural canvas textures (no external image assets). Client-only. */
+
+const cache = new Map<string, THREE.CanvasTexture>();
+
+function make(key: string, size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void) {
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d")!;
+  draw(ctx, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  cache.set(key, tex);
+  return tex;
+}
+
+/** Return a clone sharing the image but with its own repeat. */
+export function repeated(tex: THREE.Texture, rx: number, ry: number) {
+  const t = tex.clone();
+  t.repeat.set(rx, ry);
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Running-bond brick; one tile covers ~2 m x 2 m. */
+export function brickTexture() {
+  return make("brick", 256, (ctx, s) => {
+    const rand = mulberry32(7);
+    ctx.fillStyle = "#cbbfae";
+    ctx.fillRect(0, 0, s, s);
+    const rows = 26;
+    const bh = s / rows;
+    const bw = s / 8;
+    for (let r = 0; r < rows; r++) {
+      const off = r % 2 ? bw / 2 : 0;
+      for (let c = -1; c < 9; c++) {
+        const shade = 0.82 + rand() * 0.3;
+        const red = Math.min(255, 158 * shade);
+        const grn = Math.min(255, 78 * shade);
+        const blu = Math.min(255, 56 * shade);
+        ctx.fillStyle = `rgb(${red | 0},${grn | 0},${blu | 0})`;
+        ctx.fillRect(c * bw + off + 1, r * bh + 1, bw - 2, bh - 2);
+      }
+    }
+  });
+}
+
+/**
+ * Neutral grayscale running-bond brick (high luminance ~0.92–1.0 in sRGB) so Three.js
+ * `material.color` reproduces the target sRGB brick albedo faithfully in both sun and shade.
+ */
+export function brickGrayTexture() {
+  return make("brick-gray", 256, (ctx, s) => {
+    const rand = mulberry32(7);
+    ctx.fillStyle = "#f2f1ee";
+    ctx.fillRect(0, 0, s, s);
+    const rows = 26;
+    const bh = s / rows;
+    const bw = s / 8;
+    for (let r = 0; r < rows; r++) {
+      const off = r % 2 ? bw / 2 : 0;
+      for (let c = -1; c < 9; c++) {
+        const v = Math.min(255, Math.round(226 + rand() * 29));
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(c * bw + off + 1, r * bh + 1, bw - 2, bh - 2);
+      }
+    }
+  });
+}
+
+/** Grayscale horizontal clapboard / lap siding for tinting via `material.color`. */
+export function sidingTexture() {
+  return make("siding-gray", 256, (ctx, s) => {
+    const rand = mulberry32(19);
+    const planks = 16;
+    const ph = s / planks;
+    for (let i = 0; i < planks; i++) {
+      const v = Math.round(212 + rand() * 24);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, i * ph, s, ph);
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fillRect(0, (i + 1) * ph - 2, s, 2);
+    }
+  });
+}
+
+/** Grayscale vertical board-and-batten siding for tinting via `material.color`. */
+export function boardBattenTexture() {
+  return make("batten-gray", 256, (ctx, s) => {
+    const rand = mulberry32(23);
+    const boards = 12;
+    const bw = s / boards;
+    for (let i = 0; i < boards; i++) {
+      const v = Math.round(216 + rand() * 20);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(i * bw, 0, bw, s);
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.fillRect(i * bw, 0, 2, s);
+      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      ctx.fillRect(i * bw + 2, 0, 3, s);
+    }
+  });
+}
+
+/** Grayscale rough-cast stucco / pebble-dash for tinting via `material.color`. */
+export function stuccoTexture() {
+  return make("stucco-gray", 256, (ctx, s) => {
+    const rand = mulberry32(29);
+    ctx.fillStyle = "#f2f2f0";
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 4500; i++) {
+      const v = Math.round(220 + rand() * 35);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.4)`;
+      ctx.fillRect(rand() * s, rand() * s, 2, 2);
+    }
+  });
+}
+
+/** Grayscale rustic fieldstone ashlar for tinting via `material.color`. */
+export function fieldstoneTexture() {
+  return make("fieldstone-gray", 256, (ctx, s) => {
+    const rand = mulberry32(31);
+    ctx.fillStyle = "#9c9c9a";
+    ctx.fillRect(0, 0, s, s);
+    const rows = 10;
+    const rh = s / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = -(rand() * 18);
+      while (x < s) {
+        const w = 22 + rand() * 34;
+        const v = Math.round(150 + rand() * 82);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x + 2, r * rh + 2, w - 3, rh - 3);
+        x += w;
+      }
+    }
+  });
+}
+
+/** Warm grey-brown variegated square architectural concrete pavers for the quad (~3 m tile). */
+export function paverTexture() {
+  return make("paver", 256, (ctx, s) => {
+    const rand = mulberry32(11);
+    ctx.fillStyle = "#524a44";
+    ctx.fillRect(0, 0, s, s);
+    const n = 8;
+    const u = s / n;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const shade = 0.84 + rand() * 0.28;
+        const warm = rand() * 10 - 4;
+        const r = Math.min(255, Math.max(0, (124 + warm) * shade));
+        const g = Math.min(255, Math.max(0, 114 * shade));
+        const b = Math.min(255, Math.max(0, (105 - warm * 0.4) * shade));
+        ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
+        ctx.fillRect(x * u + 2, y * u + 2, u - 4, u - 4);
+      }
+    }
+  });
+}
+
+/** Mottled grass. */
+export function grassTexture() {
+  return make("grass", 256, (ctx, s) => {
+    const rand = mulberry32(3);
+    ctx.fillStyle = "#6e9a3e";
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 4000; i++) {
+      const g = 120 + rand() * 60;
+      ctx.fillStyle = `rgba(${(g * 0.55) | 0},${g | 0},${(g * 0.3) | 0},0.35)`;
+      ctx.fillRect(rand() * s, rand() * s, 2, 3);
+    }
+  });
+}
+
+/** Concrete slabs with expansion joints (matches the walkway in ref-03). */
+export function concreteTexture() {
+  return make("concrete", 256, (ctx, s) => {
+    const rand = mulberry32(5);
+    ctx.fillStyle = "#c9c2b4";
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2500; i++) {
+      const v = 170 + rand() * 50;
+      ctx.fillStyle = `rgba(${v | 0},${(v * 0.97) | 0},${(v * 0.9) | 0},0.4)`;
+      ctx.fillRect(rand() * s, rand() * s, 2, 2);
+    }
+    ctx.strokeStyle = "rgba(90,85,75,0.55)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, s, s);
+  });
+}
+
+/** Asphalt with fine aggregate. */
+export function asphaltTexture() {
+  return make("asphalt", 256, (ctx, s) => {
+    const rand = mulberry32(9);
+    ctx.fillStyle = "#3d3f42";
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 5000; i++) {
+      const v = 50 + rand() * 50;
+      ctx.fillStyle = `rgba(${v | 0},${v | 0},${(v + 4) | 0},0.5)`;
+      ctx.fillRect(rand() * s, rand() * s, 1.5, 1.5);
+    }
+  });
+}
