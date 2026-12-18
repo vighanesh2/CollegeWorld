@@ -20,10 +20,17 @@ const FILL: Record<AreaKind, string> = {
   water: "#4d7894",
 };
 
+const URBAN_FILL: Partial<Record<AreaKind, string>> = {
+  grass: "#6d9b44",
+  wood: "#537834",
+  plaza: "#b9b3a7",
+};
+
 const ORDER: AreaKind[] = ["grass", "wood", "sand", "pitch", "track", "court", "plaza", "parking", "water"];
 
-const cached = new Map<string, HTMLCanvasElement>();
+const cached = new WeakMap<Campus, Map<string, HTMLCanvasElement>>();
 let mottleTile: HTMLCanvasElement | null = null;
+let urbanTile: HTMLCanvasElement | null = null;
 
 function getMottleTile(): HTMLCanvasElement {
   if (mottleTile) return mottleTile;
@@ -44,14 +51,59 @@ function getMottleTile(): HTMLCanvasElement {
   return tile;
 }
 
+function getUrbanTile(): HTMLCanvasElement {
+  if (urbanTile) return urbanTile;
+  const size = 256;
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = size;
+  const tctx = tile.getContext("2d")!;
+  tctx.fillStyle = "#c8c4bc";
+  tctx.fillRect(0, 0, size, size);
+  const rand = mulberry32(314);
+  const step = 64;
+  for (let gy = 0; gy < size; gy += step) {
+    for (let gx = 0; gx < size; gx += step) {
+      const delta = Math.round((rand() - 0.5) * 8);
+      tctx.fillStyle = `rgb(${200 + delta},${196 + delta},${188 + delta})`;
+      tctx.fillRect(gx, gy, step, step);
+    }
+  }
+  for (let i = 0; i < 360; i++) {
+    const v = 165 + Math.floor(rand() * 55);
+    tctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.16)`;
+    const s = 1 + rand() * 3;
+    tctx.fillRect(rand() * size, rand() * size, s, s);
+  }
+  tctx.strokeStyle = "rgba(110,106,98,0.22)";
+  tctx.lineWidth = 1;
+  for (let p = 0; p < size; p += step) {
+    tctx.beginPath();
+    tctx.moveTo(p + 0.5, 0);
+    tctx.lineTo(p + 0.5, size);
+    tctx.stroke();
+    tctx.beginPath();
+    tctx.moveTo(0, p + 0.5);
+    tctx.lineTo(size, p + 0.5);
+    tctx.stroke();
+  }
+  urbanTile = tile;
+  return tile;
+}
+
 /**
  * `lines: true` also paints roads and footpaths (used for the overview map). The terrain uses
  * `lines: false` because roads are drawn there as crisp draped geometry (Roads.tsx).
  */
 export function paintGround(campus: Campus, { lines = false } = {}): HTMLCanvasElement {
   const key = lines ? "lines" : "plain";
-  const hit = cached.get(key);
+  let campusCache = cached.get(campus);
+  if (!campusCache) {
+    campusCache = new Map();
+    cached.set(campus, campusCache);
+  }
+  const hit = campusCache.get(key);
   if (hit) return hit;
+  const isUrban = campus.theme === "urban";
   const { xmin, xmax, zmin, zmax } = campus.bounds;
   const c = document.createElement("canvas");
   c.width = c.height = GROUND_PX;
@@ -73,6 +125,10 @@ export function paintGround(campus: Campus, { lines = false } = {}): HTMLCanvasE
   if (lines) {
     // Reuse the plain terrain canvas instead of re-painting base mottling and soft areas twice.
     ctx.drawImage(paintGround(campus, { lines: false }), 0, 0);
+  } else if (isUrban) {
+    const pat = ctx.createPattern(getUrbanTile(), "repeat");
+    ctx.fillStyle = pat ?? "#c8c4bc";
+    ctx.fillRect(0, 0, GROUND_PX, GROUND_PX);
   } else {
     // Base: mottled meadow pattern so large lawns do not look flat.
     const pat = ctx.createPattern(getMottleTile(), "repeat");
@@ -80,20 +136,23 @@ export function paintGround(campus: Campus, { lines = false } = {}): HTMLCanvasE
     ctx.fillRect(0, 0, GROUND_PX, GROUND_PX);
 
     // Campus lawns read as mown grass.
-    ctx.fillStyle = FILL.grass;
-    poly(campus.campus);
-    ctx.globalAlpha = 0.55;
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    if (campus.campus.length >= 3) {
+      ctx.fillStyle = FILL.grass;
+      poly(campus.campus);
+      ctx.globalAlpha = 0.55;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
   }
 
   // Hard surfaces are real geometry on the terrain (Surfaces.tsx); paint them only for the map.
   for (const kind of ORDER) {
     const isMeshed = meshed.includes(kind);
     if (lines ? !isMeshed : isMeshed) continue;
+    const fill = (isUrban && URBAN_FILL[kind]) || FILL[kind];
     for (const a of campus.areas) {
-      if (a.kind !== kind) continue;
-      ctx.fillStyle = FILL[kind];
+      if (a.kind !== kind || a.pts.length < 3) continue;
+      ctx.fillStyle = fill;
       poly(a.pts);
       ctx.fill();
       if (kind === "court") {
@@ -121,7 +180,7 @@ export function paintGround(campus: Campus, { lines = false } = {}): HTMLCanvasE
   ctx.lineJoin = "round";
 
   if (!lines) {
-    cached.set(key, c);
+    campusCache.set(key, c);
     return c;
   }
 
@@ -138,6 +197,6 @@ export function paintGround(campus: Campus, { lines = false } = {}): HTMLCanvasE
   }
   ctx.setLineDash([]);
 
-  cached.set(key, c);
+  campusCache.set(key, c);
   return c;
 }

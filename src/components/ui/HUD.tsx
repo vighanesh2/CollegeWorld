@@ -24,6 +24,8 @@ const FOOT_CONTROLS: [string, string][] = [
 ];
 
 export function HUD() {
+  const campusId = useGame((s) => s.campusId);
+  const ready = useGame((s) => s.ready);
   const near = useGame((s) => s.nearLandmark);
   const discovered = useGame((s) => s.discovered);
   const mapOpen = useGame((s) => s.mapOpen);
@@ -34,7 +36,9 @@ export function HUD() {
   const perfNotice = useGame((s) => s.perfNotice);
   const inCar = !!driving && driving !== "bike";
 
-  const LANDMARKS = getCampus()?.landmarks ?? [];
+  const campus = ready ? getCampus(campusId) : null;
+  if (!campus) return null;
+  const LANDMARKS = campus.landmarks;
   const nearL = LANDMARKS.find((l) => l.id === near);
 
   return (

@@ -18,6 +18,8 @@ import {
   isStyledEstate,
 } from "./buildings/EstatesAndSouth";
 import { Briic, Riland, Rockefeller, Serota } from "./buildings/MedicalQuad";
+import { ManhattanCity } from "./buildings/ManhattanCity";
+import { ManhattanLandmarks } from "./buildings/ManhattanLandmarks";
 
 const DARK_WINDOW = "#1f2a33";
 const WALL_TINTS = ["#ffffff", "#f3e4dc", "#e9ded6", "#fff3ea"];
@@ -182,7 +184,19 @@ function renderCustomBuilding(b: BuildingData, campus: Campus) {
   }
 }
 
-export function Buildings({ campus }: { campus: Campus }) {
+export function Buildings({ campus, shadows = true }: { campus: Campus; shadows?: boolean }) {
+  if (campus.theme === "urban") {
+    return (
+      <group>
+        <ManhattanCity campus={campus} shadows={shadows} />
+        <ManhattanLandmarks campus={campus} />
+      </group>
+    );
+  }
+  return <SuburbanBuildings campus={campus} />;
+}
+
+function SuburbanBuildings({ campus }: { campus: Campus }) {
   const { parts, brick } = useMemo(() => {
     const brick = brickTexture().clone();
     brick.repeat.set(0.5, 0.5);

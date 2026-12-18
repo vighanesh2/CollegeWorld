@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CAMPUS_LIST, type CampusId } from "@/lib/game/campus-data";
 import { TIER_CONFIG } from "@/lib/game/perf";
 import { useGame } from "@/lib/store/game-store";
 
@@ -10,6 +11,8 @@ const primary = `${btnBase} bg-[#f5f5f2] text-[#0c0e11] hover:bg-white`;
 const secondary = `${btnBase} border border-white/10 bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white`;
 
 export function StartScreen({ onStart }: { onStart: () => void }) {
+  const campusId = useGame((s) => s.campusId);
+  const selectCampus = useGame((s) => s.selectCampus);
   const ready = useGame((s) => s.ready);
   const progress = useGame((s) => s.loadProgress);
   const error = useGame((s) => s.loadError);
@@ -23,7 +26,41 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
           "radial-gradient(ellipse 85% 75% at 50% 42%, rgba(0,0,0,0) 42%, rgba(8,10,13,0.52) 100%), linear-gradient(to top, rgba(8,10,13,0.68) 0%, rgba(8,10,13,0) 32%)",
       }}
     >
-      <div className="pointer-events-auto">
+      <div className="pointer-events-auto flex flex-col items-center gap-4">
+        <div
+          role="group"
+          aria-label="Select campus"
+          className="grid w-[340px] max-w-[90vw] grid-cols-2 rounded-[2px] border border-white/15 bg-[#0c0e11]/78 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md"
+        >
+          {CAMPUS_LIST.map((c) => {
+            const active = campusId === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => selectCampus(c.id)}
+                className={`flex cursor-pointer flex-col items-center rounded-[2px] px-3 py-2 text-center transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/90 ${
+                  active
+                    ? "bg-[#f5f5f2] text-[#0c0e11]"
+                    : "bg-transparent text-white/75 hover:bg-white/[0.08] hover:text-white"
+                }`}
+              >
+                <span className="whitespace-nowrap font-display text-sm font-bold uppercase leading-tight tracking-[0.14em]">
+                  {c.label}
+                </span>
+                <span
+                  className={`mt-0.5 whitespace-nowrap text-[10px] font-medium tracking-[0.06em] ${
+                    active ? "text-[#0c0e11]/65" : "text-white/45"
+                  }`}
+                >
+                  {c.subtitle}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {error ? (
           <div
             role="alert"
@@ -58,7 +95,15 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
   );
 }
 
-export function PauseMenu({ onResume }: { onResume: () => void }) {
+export function PauseMenu({
+  onResume,
+  onSelectCampus,
+}: {
+  onResume: () => void;
+  onSelectCampus?: (id: CampusId) => void;
+}) {
+  const campusId = useGame((s) => s.campusId);
+  const selectCampus = useGame((s) => s.selectCampus);
   const sensitivity = useGame((s) => s.sensitivity);
   const setSensitivity = useGame((s) => s.setSensitivity);
   const muted = useGame((s) => s.muted);
@@ -222,6 +267,32 @@ export function PauseMenu({ onResume }: { onResume: () => void }) {
                     className={`${timeMode === mode ? primary : secondary} px-2 py-2`}
                   >
                     {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="mt-4">
+              <legend className="text-[11px] font-medium uppercase tracking-[0.12em] text-white/60">
+                Campus
+              </legend>
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                {CAMPUS_LIST.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={campusId === c.id}
+                    onClick={() => {
+                      if (c.id === campusId) return;
+                      if (onSelectCampus) onSelectCampus(c.id);
+                      else {
+                        if (document.pointerLockElement) document.exitPointerLock();
+                        selectCampus(c.id);
+                      }
+                    }}
+                    className={`${campusId === c.id ? primary : secondary} px-2 py-2`}
+                  >
+                    {c.label}
                   </button>
                 ))}
               </div>

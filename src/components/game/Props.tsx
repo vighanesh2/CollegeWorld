@@ -4,7 +4,7 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import { pointInPolygon, type Campus } from "@/lib/game/campus-data";
+import { pointInPolygon, type Campus, type ShuttleData } from "@/lib/game/campus-data";
 import { flattenModel, tameMaterials, type FlatModel } from "@/lib/game/model-utils";
 import { StaticShapes, type StaticShape } from "@/lib/game/static-colliders";
 import { live } from "@/lib/store/game-store";
@@ -354,8 +354,12 @@ function PathFurniture({ campus, shadows }: { campus: Campus; shadows: boolean }
 /* ---------- Shuttle stop (ref-01) on the road nearest the SAC ---------- */
 
 function ShuttleStop({ campus }: { campus: Campus }) {
+  if (!campus.shuttle) return null;
+  return <ShuttleStopInner campus={campus} s={campus.shuttle} />;
+}
+
+function ShuttleStopInner({ campus, s }: { campus: Campus; s: ShuttleData }) {
   const benches = useBenchModels();
-  const s = campus.shuttle;
   const [rx, rz] = s.road;
   const [sx, sz] = s.stop;
   const [nx, nz] = s.normal;
@@ -537,9 +541,11 @@ export function Props({ campus, shadows }: { campus: Campus; shadows: boolean })
       <Suspense fallback={null}>
         <ParkedCars campus={campus} shadows={shadows} />
       </Suspense>
-      <Suspense fallback={null}>
-        <PathFurniture campus={campus} shadows={shadows} />
-      </Suspense>
+      {campus.theme !== "urban" && (
+        <Suspense fallback={null}>
+          <PathFurniture campus={campus} shadows={shadows} />
+        </Suspense>
+      )}
       <ShuttleStop campus={campus} />
       <Suspense fallback={null}>
         <LawnSeating campus={campus} />

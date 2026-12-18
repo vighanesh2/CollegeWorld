@@ -128,6 +128,11 @@ function cardGeometry() {
 }
 
 export function FarLawn({ campus }: { campus: Campus }) {
+  if (campus.theme === "urban") return null;
+  return <FarLawnInner campus={campus} />;
+}
+
+function FarLawnInner({ campus }: { campus: Campus }) {
   const group = useRef<THREE.Group>(null);
   const material = useMemo(() => farLawnMaterial(), []);
   const card = useMemo(() => cardGeometry(), []);

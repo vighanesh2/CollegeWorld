@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { setActiveCampusId, type CampusId } from "@/lib/game/campus-data";
 import { initialAutoTier, TIER_CONFIG, type PerfTier, type QualityMode } from "@/lib/game/perf";
 import type { TimeMode } from "@/lib/game/time-of-day";
 
@@ -18,6 +19,7 @@ export type VehicleSpec = {
 };
 
 type GameState = {
+  campusId: CampusId;
   ready: boolean;
   loadProgress: number;
   loadError: string | null;
@@ -45,6 +47,7 @@ type GameState = {
   prompt: string | null;
   /** Map waypoint in scene metres. */
   waypoint: [number, number] | null;
+  selectCampus: (id: CampusId) => void;
   addVehicle: (v: VehicleSpec) => void;
   takeCar: (index: number, v: VehicleSpec) => void;
   setDriving: (id: string | null) => void;
@@ -70,6 +73,7 @@ type GameState = {
 };
 
 export const useGame = create<GameState>((set) => ({
+  campusId: "old-westbury",
   ready: false,
   loadProgress: 0,
   loadError: null,
@@ -90,6 +94,29 @@ export const useGame = create<GameState>((set) => ({
   driving: null,
   prompt: null,
   waypoint: null,
+  selectCampus: (campusId) =>
+    set((s) => {
+      if (s.campusId === campusId) return s;
+      setActiveCampusId(campusId);
+      live.hasPos = false;
+      live.speed = 0;
+      return {
+        campusId,
+        started: false,
+        ready: false,
+        loadProgress: 0,
+        loadError: null,
+        paused: false,
+        mapOpen: false,
+        nearLandmark: null,
+        discovered: [],
+        vehicles: [],
+        takenCars: [],
+        driving: null,
+        prompt: null,
+        waypoint: null,
+      };
+    }),
   addVehicle: (v) => set((s) => (s.vehicles.some((o) => o.id === v.id) ? s : { vehicles: [...s.vehicles, v] })),
   takeCar: (index, v) =>
     set((s) =>

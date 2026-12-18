@@ -20,14 +20,17 @@ import { drawPin } from "./Minimap";
  */
 export function BigMap({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef({ cx: live.x, cz: live.z, scale: 1.1 }); // px per metre (CSS px)
+  const campusId = useGame((s) => s.campusId);
+  const ready = useGame((s) => s.ready);
+  const campus = ready ? getCampus(campusId) : null;
+  const view = useRef({ cx: live.x, cz: live.z, scale: campus?.theme === "urban" ? 0.95 : 1.1 }); // px per metre (CSS px)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const setWaypoint = useGame((s) => s.setWaypoint);
-  const campus = getCampus();
 
   useEffect(() => {
+    view.current = { cx: live.x, cz: live.z, scale: campus?.theme === "urban" ? 0.95 : 1.1 };
     const canvas = ref.current;
-    if (!canvas || !campus) return;
+    if (!canvas || !ready || !campus) return;
     const ctx = canvas.getContext("2d")!;
     let raf = 0;
 
@@ -48,10 +51,10 @@ export function BigMap({ onClose }: { onClose: () => void }) {
       ];
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = "#d9e3c8";
+      ctx.fillStyle = campus.theme === "urban" ? "#e5e3dd" : "#d9e3c8";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       // faint grid like a paper map
-      ctx.strokeStyle = "rgba(80,100,70,0.08)";
+      ctx.strokeStyle = campus.theme === "urban" ? "rgba(80,80,80,0.07)" : "rgba(80,100,70,0.08)";
       ctx.lineWidth = 1;
       const step = 100 * k;
       const ox = ((((-v.cx * k + (w * dpr) / 2) % step) + step) % step);
@@ -139,7 +142,7 @@ export function BigMap({ onClose }: { onClose: () => void }) {
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [campus]);
+  }, [campus, campusId, ready]);
 
   const worldAt = (clientX: number, clientY: number): [number, number] => {
     const canvas = ref.current!;

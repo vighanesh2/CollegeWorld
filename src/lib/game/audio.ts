@@ -19,6 +19,8 @@ export type AudioFrame = {
   treeDensity: number;
   nightFactor: number;
   onGrass: boolean;
+  /** 0 = suburban (Old Westbury), 1 = urban (Manhattan). */
+  urban?: number;
 };
 
 type AudioEngine = {
@@ -39,6 +41,10 @@ type AudioEngine = {
   leafFilter: BiquadFilterNode;
   leafGain: GainNode;
   leafPan: StereoPannerNode | null;
+
+  // Distant urban traffic / city hum
+  cityFilter: BiquadFilterNode;
+  cityGain: GainNode;
 
   // Car
   carOscSaw: OscillatorNode;
@@ -224,6 +230,17 @@ function createEngine(): AudioEngine {
   }
   leafGain.connect(master);
 
+  // 2b. Distant urban traffic / city hum (warm low-passed pink noise)
+  const citySrc = makeLoop(ctx, pinkBuf, 0.57, sources);
+  const cityHigh = makeFilter(ctx, "highpass", 45, 0.5);
+  const cityFilter = makeFilter(ctx, "lowpass", 240, 0.65);
+  const cityGain = ctx.createGain();
+  cityGain.gain.value = 0;
+  citySrc.connect(cityHigh);
+  cityHigh.connect(cityFilter);
+  cityFilter.connect(cityGain);
+  cityGain.connect(master);
+
   // 5. Car engine (saw + triangle harmonic + sub sine -> resonant lowpass)
   const carOscSaw = makeOsc(ctx, "sawtooth", 55, sources);
   const carOscTri = makeOsc(ctx, "triangle", 110, sources);
@@ -297,6 +314,8 @@ function createEngine(): AudioEngine {
     leafFilter,
     leafGain,
     leafPan,
+    cityFilter,
+    cityGain,
     carOscSaw,
     carOscTri,
     carOscSub,
@@ -573,21 +592,37 @@ export function updateAudio(frame: AudioFrame): void {
     e.leafPan.pan.setTargetAtTime(Math.sin(t * 0.31) * 0.28, now, 0.2);
   }
 
+  // 2b. Distant urban city / traffic hum (silent when urban === 0)
+  const urban = clamp01(frame.urban ?? 0);
+  if (urban > 0.001) {
+    const swell = 0.5 + 0.3 * Math.sin(t * TWO_PI * 0.045 + 0.8) + 0.2 * Math.sin(t * TWO_PI * 0.11 + 2.4);
+    const cityFreq = 180 + swell * 140;
+    const cityDay = 1 - nightFactor * 0.55;
+    const cityLevel = urban * (0.095 + swell * 0.045) * cityDay * (inCar ? 0.45 : 1);
+    e.cityFilter.frequency.setTargetAtTime(cityFreq, now, 0.25);
+    e.cityGain.gain.setTargetAtTime(cityLevel, now, 0.3);
+  } else {
+    e.cityGain.gain.setTargetAtTime(0, now, 0.25);
+  }
+
   // 3. Daytime birdsong & nighttime crickets
   const interiorAtten = inCar ? 0.35 : 1;
-  if (nightFactor < 0.55) {
+  // In urban scenes, silence street birdsong except a gentle whisper in lush parks (>= 6 nearby trees => treeDensity >= 0.6)
+  const birdUrbanScale = urban > 0 ? 1 - urban + urban * (treeDensity >= 0.6 ? 0.28 : 0) : 1;
+  const cricketUrbanScale = 1 - urban;
+  if (nightFactor < 0.55 && birdUrbanScale > 0.01) {
     e.birdTimer -= dt;
     if (e.birdTimer <= 0) {
       const dayWeight = clamp01((0.55 - nightFactor) / 0.35);
-      triggerBird(e, now, dayWeight * (0.55 + 0.65 * treeDensity) * interiorAtten);
-      e.birdTimer = (2.8 + Math.random() * 5.2) / (0.65 + 0.75 * treeDensity);
+      triggerBird(e, now, dayWeight * (0.55 + 0.65 * treeDensity) * interiorAtten * birdUrbanScale);
+      e.birdTimer = ((2.8 + Math.random() * 5.2) / (0.65 + 0.75 * treeDensity)) * (1 + urban * 0.9);
     }
   }
-  if (nightFactor > 0.35) {
+  if (nightFactor > 0.35 && cricketUrbanScale > 0.01) {
     e.cricketTimer -= dt;
     if (e.cricketTimer <= 0) {
       const nightWeight = clamp01((nightFactor - 0.35) / 0.35);
-      triggerCricket(e, now, nightWeight * (0.65 + 0.45 * treeDensity) * interiorAtten);
+      triggerCricket(e, now, nightWeight * (0.65 + 0.45 * treeDensity) * interiorAtten * cricketUrbanScale);
       e.cricketTimer = Math.random() < 0.22 ? 0.28 + Math.random() * 0.18 : 1.0 + Math.random() * 2.4;
     }
   }

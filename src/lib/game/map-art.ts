@@ -36,6 +36,21 @@ export const LANDMARK_STYLE: Record<string, LandmarkStyle> = {
   gerry: { category: "admin", color: CATEGORIES.admin.color, glyph: "G" },
   seversky: { category: "historic", color: CATEGORIES.historic.color, glyph: "M" },
   shuttle: { category: "transit", color: CATEGORIES.transit.color, glyph: "B" },
+  // Manhattan
+  nyit_guiliano: { category: "academic", color: CATEGORIES.academic.color, glyph: "A" },
+  nyit_tech: { category: "academic", color: CATEGORIES.academic.color, glyph: "B" },
+  nyit_sab: { category: "activities", color: CATEGORIES.activities.color, glyph: "D" },
+  nyit_33w60: { category: "admin", color: CATEGORIES.admin.color, glyph: "C" },
+  nyit_auditorium: { category: "activities", color: CATEGORIES.activities.color, glyph: "E" },
+  columbus_circle: { category: "historic", color: CATEGORIES.historic.color, glyph: "★" },
+  deutsche_bank: { category: "transit", color: "#3b5570", glyph: "D" },
+  mad_museum: { category: "historic", color: CATEGORIES.historic.color, glyph: "M" },
+  one_cpw: { category: "transit", color: "#333a42", glyph: "1" },
+  fifteen_cpw: { category: "transit", color: "#8b8478", glyph: "15" },
+  central_park: { category: "admin", color: "#3c7a4d", glyph: "P" },
+  met_opera: { category: "historic", color: CATEGORIES.historic.color, glyph: "O" },
+  lincoln_center: { category: "historic", color: CATEGORIES.historic.color, glyph: "L" },
+  cps_220: { category: "transit", color: "#8b8478", glyph: "2" },
 };
 
 const AREA_STYLE: Record<string, { fill: string; stroke?: string }> = {
@@ -100,27 +115,38 @@ export function mapArt(campus: Campus): MapArt {
   const roads = [...byWidth.values()].sort((a, b) => Number(b.foot) - Number(a.foot) || a.w - b.w);
   const roadsCasing = roads.filter((r) => !r.foot).map((r) => ({ path: r.path, w: r.w + 1.8 }));
 
-  const buildings: BuildingArt[] = campus.buildings.map((b) => {
+  const isUrban = campus.theme === "urban";
+  const buildings: BuildingArt[] = [];
+  for (const b of campus.buildings) {
+    if (b.pts.length < 3) continue;
+    if (isUrban && b.isPart && (b.minHeight ?? 0) > 5) continue;
     const pts = b.pts as [number, number][];
     const lm = campus.landmarks.find((l) => pointInPolygon(l.at[0], l.at[1], pts));
     const style = lm ? LANDMARK_STYLE[lm.id] : undefined;
     let roof = "#d98e72";
     if (style) roof = style.color;
+    else if (isUrban && b.isCampus) roof = "#d9553b";
+    else if (isUrban && b.kind === "nyc_generic") roof = "#d2cec6";
     else if (b.kind === "house") roof = "#e9ddc8";
     else if (b.kind === "mansion") roof = CATEGORIES.historic.color;
-    return {
+    buildings.push({
       path: polyPath(pts),
       pts,
       height: b.height ?? 10,
       roof,
       wall: shade(roof, -0.28),
       maxZ: Math.max(...pts.map((p) => p[1])),
-    };
-  });
+    });
+  }
   buildings.sort((a, b) => a.maxZ - b.maxZ);
 
   const parkingBadges = campus.areas
-    .filter((a) => a.kind === "parking" && (a.pts as [number, number][]).some(([x, z]) => pointInPolygon(x, z, campus.campus)))
+    .filter(
+      (a) =>
+        a.kind === "parking" &&
+        a.pts.length >= 3 &&
+        (a.pts as [number, number][]).some(([x, z]) => pointInPolygon(x, z, campus.campus)),
+    )
     .filter((a) => polygonArea(a.pts as [number, number][]) > 900)
     .map((a) => centroid(a.pts as [number, number][]));
 
@@ -169,11 +195,22 @@ export function shade(hex: string, amt: number) {
  */
 export function drawBaseMap(ctx: CanvasRenderingContext2D, campus: Campus, pxPerM: number, extrude: boolean) {
   const art = mapArt(campus);
-  ctx.fillStyle = "#cfe0b6";
-  ctx.fill(art.campusPath);
-  ctx.strokeStyle = "rgba(90,120,70,0.35)";
-  ctx.lineWidth = 2 / pxPerM;
-  ctx.stroke(art.campusPath);
+  if (campus.theme === "urban") {
+    ctx.save();
+    ctx.fillStyle = "rgba(47, 90, 168, 0.08)";
+    ctx.fill(art.campusPath);
+    ctx.strokeStyle = "rgba(47, 90, 168, 0.55)";
+    ctx.lineWidth = 2 / pxPerM;
+    ctx.setLineDash([8 / pxPerM, 5 / pxPerM]);
+    ctx.stroke(art.campusPath);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = "#cfe0b6";
+    ctx.fill(art.campusPath);
+    ctx.strokeStyle = "rgba(90,120,70,0.35)";
+    ctx.lineWidth = 2 / pxPerM;
+    ctx.stroke(art.campusPath);
+  }
 
   for (const a of art.areas) {
     const st = AREA_STYLE[a.kind];
@@ -409,7 +446,8 @@ export function findRoute(campus: Campus, from: [number, number], to: [number, n
   };
   dist[s] = 0;
   push(h(s), s);
-  while (heap.length) {
+  let steps = 0;
+  while (heap.length && steps++ < 60000) {
     const [, u] = pop();
     if (done[u]) continue;
     done[u] = 1;
@@ -434,7 +472,7 @@ export function findRoute(campus: Campus, from: [number, number], to: [number, n
 const gps = { key: "", route: [] as [number, number][], fx: Infinity, fz: Infinity };
 export function routeToWaypoint(campus: Campus, x: number, z: number, wp: [number, number] | null) {
   if (!wp) return null;
-  const key = `${wp[0]},${wp[1]}`;
+  const key = `${campus.id}:${wp[0]},${wp[1]}`;
   if (key !== gps.key || Math.hypot(x - gps.fx, z - gps.fz) > 12) {
     gps.key = key;
     gps.fx = x;

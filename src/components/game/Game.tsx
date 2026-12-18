@@ -3,6 +3,7 @@
 import { useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { unlockAudio } from "@/lib/game/audio";
+import type { CampusId } from "@/lib/game/campus-data";
 import { useGame } from "@/lib/store/game-store";
 import { HUD } from "@/components/ui/HUD";
 import { PauseMenu, StartScreen } from "@/components/ui/Menus";
@@ -35,6 +36,11 @@ export function Game() {
     unlockAudio();
     useGame.getState().setPaused(false);
     lockPointer();
+  }, []);
+
+  const handleSelectCampus = useCallback((id: CampusId) => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    useGame.getState().selectCampus(id);
   }, []);
 
   useEffect(() => {
@@ -78,15 +84,15 @@ export function Game() {
   }, [resume]);
 
   useEffect(() => {
-    if (paused && document.pointerLockElement) document.exitPointerLock();
-  }, [paused]);
+    if ((!started || paused) && document.pointerLockElement) document.exitPointerLock();
+  }, [started, paused]);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#0e1114]">
       <GameCanvas />
       {started && <HUD />}
       {!started && <StartScreen onStart={begin} />}
-      {started && paused && <PauseMenu onResume={resume} />}
+      {started && paused && <PauseMenu onResume={resume} onSelectCampus={handleSelectCampus} />}
     </div>
   );
 }

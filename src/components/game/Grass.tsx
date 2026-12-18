@@ -163,7 +163,7 @@ function makeLawnTest(campus: Campus) {
   const green = new Uint8Array(MASK_PX * MASK_PX);
   for (let i = 0; i < green.length; i++) {
     const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
-    green[i] = g > r + 12 && g > b + 20 ? 1 : 0;
+    green[i] = g > r + 14 && g > b + 20 ? 1 : 0;
   }
   // Erode by one pixel (about a metre): patches are ~2.3 m wide, so a patch centred right at a
   // lawn's edge would hang its blades over the path or road next to it.
@@ -176,14 +176,15 @@ function makeLawnTest(campus: Campus) {
   const { xmin, xmax, zmin, zmax } = campus.bounds;
   const blockers: { pts: XZ[]; x0: number; x1: number; z0: number; z1: number }[] = [];
   const add = (pts: XZ[], pad: number) => {
+    if (!pts.length) return;
     const xs = pts.map((p) => p[0]);
     const zs = pts.map((p) => p[1]);
     blockers.push({ pts, x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, z0: Math.min(...zs) - pad, z1: Math.max(...zs) + pad });
   };
   for (const b of campus.buildings) add(b.pts, 0);
   for (const a of campus.areas) if (a.kind !== "grass" && a.kind !== "wood") add(a.pts, 0);
-  const mansion = mansionLayout(campus.buildings, campus.landmarks);
-  const stadium = stadiumLayout(campus.areas, campus.roads, campus.buildings);
+  const mansion = campus.theme === "suburban" ? mansionLayout(campus.buildings, campus.landmarks) : null;
+  const stadium = campus.theme === "suburban" ? stadiumLayout(campus.areas, campus.roads, campus.buildings) : null;
   return (x: number, z: number) => {
     const i = Math.floor(((x - xmin) / (xmax - xmin)) * MASK_PX);
     const j = Math.floor(((z - zmin) / (zmax - zmin)) * MASK_PX);

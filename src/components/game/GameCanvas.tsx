@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { CuboidCollider, Physics, RigidBody } from "@react-three/rapier";
 import { attachInput } from "@/lib/game/input";
-import { loadCampus, type Campus } from "@/lib/game/campus-data";
+import { getCampus, loadCampus, type Campus, type CampusId } from "@/lib/game/campus-data";
 import {
   stepTierDown,
   stepTierUp,
@@ -19,6 +19,7 @@ import { AudioSystem } from "./AudioSystem";
 import { Buildings } from "./Buildings";
 import { FarLawn } from "./FarLawn";
 import { Grass } from "./Grass";
+import { ManhattanProps } from "./ManhattanProps";
 import { Mansion } from "./Mansion";
 import { Stadium } from "./Stadium";
 import { Player } from "./Player";
@@ -30,45 +31,64 @@ import { Surfaces } from "./Surfaces";
 import { Terrain } from "./Terrain";
 import { Vegetation } from "./Vegetation";
 
-const campusPromise =
-  typeof window === "undefined"
-    ? null
-    : loadCampus((p) => useGame.getState().setLoadProgress(p * 0.45))
-        .then((c) => {
-          useGame.getState().setLoadProgress(0.5);
-          return c;
-        })
-        .catch((e: Error) => {
-          useGame.getState().setLoadError(e.message);
-          throw e;
-        });
+const campusPromises = new Map<CampusId, Promise<Campus>>();
 
-function LoadProgressTracker() {
+function getOrStartCampus(id: CampusId): Promise<Campus> {
+  const existing = campusPromises.get(id);
+  if (existing) return existing;
+  const p = loadCampus(id, (frac) => {
+    if (useGame.getState().campusId === id) {
+      useGame.getState().setLoadProgress(frac * 0.45);
+    }
+  })
+    .then((c) => {
+      if (useGame.getState().campusId === id) {
+        useGame.getState().setLoadProgress(0.5);
+      }
+      return c;
+    })
+    .catch((e: Error) => {
+      campusPromises.delete(id);
+      if (useGame.getState().campusId === id) {
+        useGame.getState().setLoadError(e.message);
+      }
+      throw e;
+    });
+  campusPromises.set(id, p);
+  return p;
+}
+
+function LoadProgressTracker({ campusId }: { campusId: CampusId }) {
   useEffect(() => {
+    if (getCampus(campusId)) {
+      useGame.getState().setLoadProgress(0.5);
+    }
     const mgr = THREE.DefaultLoadingManager;
     const prevProgress = mgr.onProgress;
     const prevLoad = mgr.onLoad;
     mgr.onProgress = (url, loaded, total) => {
       prevProgress?.(url, loaded, total);
+      if (useGame.getState().campusId !== campusId) return;
       const frac = total > 0 ? loaded / total : 1;
       useGame.getState().setLoadProgress(0.5 + frac * 0.45);
     };
     mgr.onLoad = () => {
       prevLoad?.();
+      if (useGame.getState().campusId !== campusId) return;
       useGame.getState().setLoadProgress(0.95);
     };
     return () => {
       mgr.onProgress = prevProgress;
       mgr.onLoad = prevLoad;
     };
-  }, []);
+  }, [campusId]);
   return null;
 }
 
-function ReadySignal() {
+function ReadySignal({ campusId }: { campusId: CampusId }) {
   const done = useRef(false);
   useFrame(() => {
-    if (!done.current) {
+    if (!done.current && useGame.getState().campusId === campusId) {
       done.current = true;
       useGame.getState().setReady();
     }
@@ -106,16 +126,16 @@ function Bounds({ campus }: { campus: Campus }) {
   const hz = (zmax - zmin) / 2 - 40;
   return (
     <RigidBody type="fixed" colliders={false}>
-      <CuboidCollider args={[hx, 120, 1]} position={[cx, 60, cz - hz]} />
-      <CuboidCollider args={[hx, 120, 1]} position={[cx, 60, cz + hz]} />
-      <CuboidCollider args={[1, 120, hz]} position={[cx - hx, 60, cz]} />
-      <CuboidCollider args={[1, 120, hz]} position={[cx + hx, 60, cz]} />
+      <CuboidCollider args={[hx, 400, 1]} position={[cx, 200, cz - hz]} />
+      <CuboidCollider args={[hx, 400, 1]} position={[cx, 200, cz + hz]} />
+      <CuboidCollider args={[1, 400, hz]} position={[cx - hx, 200, cz]} />
+      <CuboidCollider args={[1, 400, hz]} position={[cx + hx, 200, cz]} />
     </RigidBody>
   );
 }
 
-function World({ shadows }: { shadows: boolean }) {
-  const campus = use(campusPromise!);
+function World({ campusId, shadows }: { campusId: CampusId; shadows: boolean }) {
+  const campus = use(getOrStartCampus(campusId));
   const paused = useGame((s) => s.paused);
   return (
     <>
@@ -125,9 +145,10 @@ function World({ shadows }: { shadows: boolean }) {
         <Terrain campus={campus} />
         <Roads campus={campus} />
         <Surfaces campus={campus} />
-        <Buildings campus={campus} />
-        <Mansion campus={campus} shadows={shadows} />
-        <Stadium campus={campus} shadows={shadows} />
+        <Buildings campus={campus} shadows={shadows} />
+        {campus.theme === "suburban" && <Mansion campus={campus} shadows={shadows} />}
+        {campus.theme === "suburban" && <Stadium campus={campus} shadows={shadows} />}
+        {campus.theme === "urban" && <ManhattanProps campus={campus} shadows={shadows} />}
         <Bounds campus={campus} />
         <Player campus={campus} />
         {/* Stream heavy optional GLB layers in separate Suspense boundaries so the user can enter
@@ -148,7 +169,7 @@ function World({ shadows }: { shadows: boolean }) {
       </Physics>
       <LandmarkRings campus={campus} />
       <AudioSystem campus={campus} />
-      <ReadySignal />
+      <ReadySignal campusId={campusId} />
     </>
   );
 }
@@ -164,7 +185,7 @@ const CONTEXT_LOST_MSG = "Graphics context lost — reload to restore";
 
 const CANVAS_DPR: [number, number] = [0.5, 1.75];
 const CANVAS_GL = { antialias: true, powerPreference: "high-performance" as const };
-const CANVAS_CAMERA = { fov: 60, near: 0.2, far: 3000, position: [0, 80, 0] as [number, number, number] };
+const CANVAS_CAMERA = { fov: 60, near: 0.2, far: 4500, position: [0, 80, 0] as [number, number, number] };
 
 function targetPixelRatio(maxDpr: number): number {
   return Math.min(window.devicePixelRatio || 1, maxDpr);
@@ -344,6 +365,7 @@ function PerformanceManager({ activeTier }: { activeTier: PerfTier }) {
 }
 
 const GameCanvas = memo(function GameCanvas() {
+  const campusId = useGame((s) => s.campusId);
   const activeTier = useGame((s) => s.activeTier);
   const shadows = activeTier !== "low";
   const shadowMapSize = TIER_CONFIG[activeTier].shadowMapSize;
@@ -388,11 +410,11 @@ const GameCanvas = memo(function GameCanvas() {
           };
         }}
       >
-        <LoadProgressTracker />
+        <LoadProgressTracker key={`load-${campusId}`} campusId={campusId} />
         <PerformanceManager activeTier={activeTier} />
         <SkySystem shadows={shadows} shadowMapSize={shadowMapSize} />
-        <Suspense fallback={null}>
-          <World shadows={shadows} />
+        <Suspense key={`world-${campusId}`} fallback={null}>
+          <World key={campusId} campusId={campusId} shadows={shadows} />
         </Suspense>
       </Canvas>
     </div>

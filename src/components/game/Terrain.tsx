@@ -57,6 +57,9 @@ export function Terrain({ campus }: { campus: Campus }) {
     tex.minFilter = THREE.LinearMipmapLinearFilter;
 
     // Fine world-space detail so close-up ground is not just the 0.5 m/px paint layer.
+    const isUrban = campus.theme === "urban";
+    const detailBias = isUrban ? "0.88" : "0.72";
+    const detailScale = isUrban ? "0.22" : "0.5";
     const detail = grassTexture().clone();
     detail.colorSpace = THREE.NoColorSpace;
     detail.needsUpdate = true;
@@ -73,10 +76,10 @@ export function Terrain({ campus }: { campus: Campus }) {
           `#include <map_fragment>
           float dA = texture2D(detailMap, vWorldXZ * 0.31).g;
           float dB = texture2D(detailMap, vWorldXZ * 0.047 + 0.37).g;
-          diffuseColor.rgb *= 0.72 + 0.5 * (0.6 * dA + 0.4 * dB);`,
+          diffuseColor.rgb *= ${detailBias} + ${detailScale} * (0.6 * dA + 0.4 * dB);`,
         );
     };
-    material.customProgramCacheKey = () => "terrain-detail";
+    material.customProgramCacheKey = () => (isUrban ? "terrain-detail-urban" : "terrain-detail");
     applyLookToMaterial(material, { bounce: 0.25 });
 
     return { geometry: g, vertices: pos, indices: idx, material, texture: tex, detail };

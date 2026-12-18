@@ -23,6 +23,8 @@ export type LookMaterialOptions = {
   bounce?: number;
   /** Enables sky-reflection tint and warm amber night window glow (default false). */
   isGlass?: boolean;
+  /** When `isGlass` is true, also emit procedural night window glow (default true; disable if using a custom `emissiveMap`). */
+  glassGlow?: boolean;
   /** World-Y where the vertical grounding gradient starts (default 0). */
   gradMinY?: number;
   /** World-Y where the vertical grounding gradient ends (default 12). */
@@ -87,6 +89,7 @@ export function applyLookToMaterial(
 
   const bounce = opts.bounce ?? 0;
   const isGlass = opts.isGlass ?? false;
+  const glassGlow = opts.glassGlow !== false;
   const gradMinY = opts.gradMinY ?? 0;
   const gradMaxY = opts.gradMaxY ?? 12;
   const gradDark = opts.gradDark ?? 0;
@@ -160,9 +163,11 @@ ${fog ? HORIZON_AND_FOG_GLSL : ""}
   float lookFresnel = pow( 1.0 - max( dot( lookN, lookViewDir ), 0.0 ), 3.0 );
   vec3 lookSkyRefl = mix( uHorizon * 0.62, mix( uHorizon, uShadeMul * 1.15, 0.45 ), smoothstep( -0.1, 0.7, lookRefl.y ) );
   float lookSunSpec = pow( max( dot( lookRefl, uSunDir ), 0.0 ), 32.0 ) * lookDay;
-  reflectedLight.indirectSpecular += lookSkyRefl * ( 0.16 + 0.40 * lookFresnel ) * ( 0.35 + 0.65 * lookDay );
+  reflectedLight.indirectSpecular += lookSkyRefl * ( 0.08 + 0.22 * lookFresnel ) * ( 0.35 + 0.65 * lookDay );
   reflectedLight.indirectSpecular += uSunTint * lookSunSpec * 0.48;
-  // Deterministic pane-like warm amber interior variation at night (no sin()).
+  ${
+    glassGlow
+      ? `// Deterministic pane-like warm amber interior variation at night (no sin()).
   vec3 lookCell = floor( vLookWorld * vec3( 0.42, 0.32, 0.42 ) );
   vec3 lookP = fract( lookCell * vec3( 0.1031, 0.1030, 0.0973 ) );
   lookP += dot( lookP, lookP.yxz + 33.33 );
@@ -170,6 +175,8 @@ ${fog ? HORIZON_AND_FOG_GLSL : ""}
   float lookGlowMask = smoothstep( 0.24, 0.84, lookWin ) * ( 0.30 + 0.70 * lookWall );
   vec3 lookAmber = mix( vec3( 0.96, 0.54, 0.16 ), vec3( 1.0, 0.78, 0.38 ), lookWin );
   totalEmissiveRadiance += lookAmber * uNight * uNight * ( 0.18 + 0.92 * lookGlowMask );`
+      : ""
+  }`
       : "";
 
     const bounceSnippet =
@@ -221,7 +228,7 @@ ${fog ? HORIZON_AND_FOG_GLSL : ""}
     mat.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey
       ? mat.customProgramCacheKey.bind(mat)
       : null;
-  const lookKey = `look:${isGlass ? 1 : 0}:${fog ? 1 : 0}:${bounce.toFixed(2)}:${gradDark.toFixed(2)}:${gradMinY.toFixed(1)}:${gradMaxY.toFixed(1)}`;
+  const lookKey = `look:${isGlass ? 1 : 0}:${glassGlow ? 1 : 0}:${fog ? 1 : 0}:${bounce.toFixed(2)}:${gradDark.toFixed(2)}:${gradMinY.toFixed(1)}:${gradMaxY.toFixed(1)}`;
   mat.customProgramCacheKey = () => (prevKeyFn ? `${prevKeyFn()}|${lookKey}` : lookKey);
   mat.needsUpdate = true;
   return mat;

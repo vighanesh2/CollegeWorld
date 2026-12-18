@@ -72,14 +72,17 @@ export function ParkedCars({ campus, shadows }: { campus: Campus; shadows: boole
         x,
         z,
         y: campus.heightAt(x, z),
-        // local +Z (the model's long axis) along the stall direction (cos f, sin f); flip half
-        // of them, since people park nose-in and nose-out.
-        ry: Math.PI / 2 - facing + (hash(z, x) < 0.5 ? Math.PI : 0),
+        // local +Z (the model's long axis) along the stall direction (cos f, sin f);
+        // in suburban lots flip half nose-in/nose-out, on urban streets keep curb direction.
+        ry: Math.PI / 2 - facing + (campus.theme !== "urban" && hash(z, x) < 0.5 ? Math.PI : 0),
         model: models[i],
       }));
   }, [campus]);
   useEffect(() => {
     parked.cars = cars;
+    return () => {
+      if (parked.cars === cars) parked.cars = [];
+    };
   }, [cars]);
 
   const shapes = useMemo<StaticShape[]>(

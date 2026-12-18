@@ -49,7 +49,12 @@ export function Player({ campus }: { campus: Campus }) {
   const avatar = useRef<THREE.Group>(null);
   const { rapier, world } = useRapier();
   const camera = useThree((s) => s.camera);
-  const cam = useRef({ yaw: campus.spawn.facing + Math.PI, pitch: 0.22, zoom: 4.8, dist: 4.8 });
+  const cam = useRef({
+    yaw: campus.spawn.facing + Math.PI,
+    pitch: campus.theme === "urban" ? -0.02 : 0.22,
+    zoom: 4.8,
+    dist: 4.8,
+  });
 
   // Development-only hook for automated testing: teleport and read player/camera state.
   useEffect(() => {
@@ -158,6 +163,8 @@ export function Player({ campus }: { campus: Campus }) {
     const floor = campus.heightAt(camWanted.x, camWanted.z) + 0.4;
     if (camWanted.y < floor) camWanted.y = floor;
     camera.position.lerp(camWanted, Math.min(1, dt * 14));
+    const curFloor = campus.heightAt(camera.position.x, camera.position.z) + 0.35;
+    if (camera.position.y < curFloor) camera.position.setY(curFloor);
     camera.lookAt(camTarget);
     live.camYaw = c.yaw;
   };
@@ -220,7 +227,8 @@ export function Player({ campus }: { campus: Campus }) {
     else mouseIdle.current += dt;
     if (!paused && started) {
       c.yaw -= input.dx * 0.0025 * sensitivity;
-      c.pitch = THREE.MathUtils.clamp(c.pitch + input.dy * 0.0022 * sensitivity, -0.25, 1.2);
+      // Negative pitch lowers the orbiting camera beneath the player to look upward at tall facades.
+      c.pitch = THREE.MathUtils.clamp(c.pitch + input.dy * 0.0022 * sensitivity, -0.72, 1.2);
       c.zoom = THREE.MathUtils.clamp(c.zoom + input.wheel * 0.01, MIN_ZOOM, MAX_ZOOM);
     }
     input.dx = input.dy = input.wheel = 0;

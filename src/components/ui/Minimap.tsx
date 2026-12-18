@@ -12,10 +12,12 @@ import { live, useGame } from "@/lib/store/game-store";
  */
 export function Minimap({ size = 210 }: { size?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const campusId = useGame((s) => s.campusId);
+  const ready = useGame((s) => s.ready);
 
   useEffect(() => {
     const canvas = ref.current;
-    const campus = getCampus();
+    const campus = ready ? getCampus(campusId) : null;
     if (!canvas || !campus) return;
     const dpr = window.devicePixelRatio || 1;
     const W = size * dpr;
@@ -42,7 +44,7 @@ export function Minimap({ size = 210 }: { size?: number }) {
       ctx.beginPath();
       ctx.arc(W / 2, W / 2, W / 2 - 2 * dpr, 0, Math.PI * 2);
       ctx.clip();
-      ctx.fillStyle = "#dde6cc";
+      ctx.fillStyle = campus.theme === "urban" ? "#e5e3dd" : "#dde6cc";
       ctx.fillRect(0, 0, W, W);
 
       // world -> screen: centre, rotate, scale
@@ -133,7 +135,7 @@ export function Minimap({ size = 210 }: { size?: number }) {
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [size]);
+  }, [size, campusId, ready]);
 
   return (
     <canvas

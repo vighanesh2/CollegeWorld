@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { pointInPolygon, type Campus, type RoadData, type XZ } from "@/lib/game/campus-data";
+import { applyLookToMaterial } from "@/lib/game/look-uniforms";
 import { asphaltTexture, concreteTexture } from "@/lib/game/textures";
 import { at, mansionLayout } from "@/lib/game/mansion";
 import { addSurface } from "@/lib/game/surface-height";
@@ -35,7 +36,7 @@ function densify(pts: XZ[], step: number) {
   return out;
 }
 
-/** Adds a ribbon of half-width `hw` along `pts`, `lift` meters above the terrain. */
+/** Adds a ribbon of half-width `hw` along `pts`, `lift` meters above the terrain, optionally shifted laterally by `offset`. */
 function ribbon(
   b: Builder,
   campus: Campus,
@@ -45,8 +46,10 @@ function ribbon(
   vScale: number,
   uScale: number,
   dash?: [number, number],
+  offset = 0,
 ) {
-  const s = densify(pts, 2);
+  const step = dash ? Math.min(1, dash[0] / 2) : 2;
+  const s = densify(pts, step);
   if (s.length < 2) return;
   const base = b.pos.length / 3;
   for (let i = 0; i < s.length; i++) {
@@ -61,8 +64,8 @@ function ribbon(
     const nx = -dz;
     const nz = dx;
     for (const side of [-1, 1]) {
-      const x = p.x + nx * hw * side;
-      const z = p.z + nz * hw * side;
+      const x = p.x + nx * (offset + hw * side);
+      const z = p.z + nz * (offset + hw * side);
       // Use the higher of edge and centre ground so the ribbon never sinks on cambered ground.
       const y = Math.max(campus.heightAt(x, z), campus.heightAt(p.x, p.z)) + lift;
       b.pos.push(x, y, z);
@@ -77,6 +80,39 @@ function ribbon(
     const a = base + i * 2;
     // winding so faces point up (+Y)
     b.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+}
+
+/** Adds parallel white zebra crosswalk bars centered at `(x, z)` where `angle` runs along the road. */
+function addCrosswalk(b: Builder, campus: Campus, x: number, z: number, angle: number, width: number) {
+  const tx = Math.cos(angle);
+  const tz = Math.sin(angle);
+  const nx = -tz;
+  const nz = tx;
+  const barW = 0.45;
+  const barL = 2.8;
+  const hw = barW / 2;
+  const hl = barL / 2;
+  const count = Math.max(6, Math.min(10, Math.round(width / 0.85)));
+  const pitch = Math.min(0.85, Math.max(barW + 0.08, (width - barW) / Math.max(1, count - 1)));
+  const start = -((count - 1) * pitch) / 2;
+  const centerY = campus.heightAt(x, z);
+  for (let i = 0; i < count; i++) {
+    const off = start + i * pitch;
+    const bx = x + nx * off;
+    const bz = z + nz * off;
+    const base = b.pos.length / 3;
+    const corners: [number, number, number, number][] = [
+      [bx - nx * hw - tx * hl, bz - nz * hw - tz * hl, 0, 0],
+      [bx + nx * hw - tx * hl, bz + nz * hw - tz * hl, 1, 0],
+      [bx - nx * hw + tx * hl, bz - nz * hw + tz * hl, 0, 1],
+      [bx + nx * hw + tx * hl, bz + nz * hw + tz * hl, 1, 1],
+    ];
+    for (const [cx, cz, u, v] of corners) {
+      b.pos.push(cx, Math.max(campus.heightAt(cx, cz), centerY) + 0.11, cz);
+      b.uv.push(u, v);
+    }
+    b.idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
   }
 }
 
@@ -140,7 +176,7 @@ function pavementTest(campus: Campus) {
     }
   }
   const lots = campus.areas
-    .filter((a) => a.kind === "parking")
+    .filter((a) => a.kind === "parking" && a.pts.length >= 3)
     .map((a) => {
       const xs = a.pts.map((p) => p[0]);
       const zs = a.pts.map((p) => p[1]);
@@ -160,13 +196,15 @@ function pavementTest(campus: Campus) {
 const isDirt = (r: RoadData) => r.hw === "path" || r.hw === "bridleway" || r.hw === "track";
 
 export function Roads({ campus }: { campus: Campus }) {
-  const { asphalt, curb, concrete, dirt, lines, mats, textures } = useMemo(() => {
+  const { asphalt, curb, concrete, dirt, lines, whiteLines, mats, textures } = useMemo(() => {
+    const isUrban = campus.theme === "urban";
     const A = newBuilder();
     const C = newBuilder();
     const F = newBuilder();
     const D = newBuilder();
     const Lns = newBuilder();
-    const grounds = mansionLayout(campus.buildings, campus.landmarks);
+    const Wht = newBuilder();
+    const grounds = isUrban ? null : mansionLayout(campus.buildings, campus.landmarks);
     const court = grounds && at(grounds, grounds.court.t);
     const inCourt = (x: number, z: number) =>
       !!grounds && !!court && Math.hypot(x - court[0], z - court[1]) < grounds.court.r - 1.5;
@@ -181,12 +219,30 @@ export function Roads({ campus }: { campus: Campus }) {
         if (r.kind === "road") {
           ribbon(C, campus, pts, r.w / 2 + 0.45, 0.03, 1, 1);
           ribbon(A, campus, pts, r.w / 2, 0.08, 1 / 8, r.w / 8);
-          if (r.w >= 7) ribbon(Lns, campus, pts, 0.08, 0.1, 1, 1, r.hw === "primary" ? undefined : [3, 3]);
+          if (isUrban) {
+            if (!r.oneway && r.w >= 9) {
+              ribbon(Lns, campus, pts, 0.06, 0.1, 1, 1, undefined, -0.14);
+              ribbon(Lns, campus, pts, 0.06, 0.1, 1, 1, undefined, 0.14);
+            } else if (r.oneway && r.w >= 8.5) {
+              const lanes = Math.max(2, Math.min(4, Math.floor(r.w / 3.8)));
+              for (let l = 1; l < lanes; l++) {
+                const off = -r.w / 2 + (r.w * l) / lanes;
+                ribbon(Wht, campus, pts, 0.065, 0.1, 1, 1, [2.8, 4.5], off);
+              }
+            }
+          } else if (r.w >= 7) {
+            ribbon(Lns, campus, pts, 0.08, 0.1, 1, 1, r.hw === "primary" ? undefined : [3, 3]);
+          }
         } else if (isDirt(r)) {
           ribbon(D, campus, pts, r.w / 2, 0.08, 1 / 4, 1);
         } else {
           ribbon(F, campus, pts, r.w / 2, 0.11, 1 / 1.6, r.w / 1.6);
         }
+      }
+    }
+    if (isUrban) {
+      for (const [cx, cz, angle, width] of campus.props?.crossings ?? []) {
+        addCrosswalk(Wht, campus, cx, cz, angle, width);
       }
     }
     const asphaltTex = asphaltTexture().clone();
@@ -199,19 +255,63 @@ export function Roads({ campus }: { campus: Campus }) {
     const concrete = toGeometry(F);
     const dirt = toGeometry(D);
     for (const g of [curb, asphalt, concrete, dirt]) addSurface(campus, g);
+    const mats = {
+      asphalt: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          map: asphaltTex,
+          ...(isUrban ? { color: "#b6bbc2" } : {}),
+          roughness: 0.95,
+          ...common,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
+        }),
+      ),
+      curb: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: isUrban ? "#c8c3b8" : "#b9b2a4",
+          roughness: 0.9,
+          ...common,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      ),
+      concrete: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          map: concreteTex,
+          roughness: 0.9,
+          ...common,
+          polygonOffsetFactor: -4,
+          polygonOffsetUnits: -4,
+        }),
+      ),
+      dirt: applyLookToMaterial(new THREE.MeshStandardMaterial({ color: "#a8936e", roughness: 1, ...common })),
+      lines: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: "#e3c45a",
+          roughness: 0.7,
+          ...common,
+          polygonOffsetFactor: -5,
+          polygonOffsetUnits: -5,
+        }),
+      ),
+      whiteLines: applyLookToMaterial(
+        new THREE.MeshStandardMaterial({
+          color: "#f0efe9",
+          roughness: 0.65,
+          ...common,
+          polygonOffsetFactor: -5,
+          polygonOffsetUnits: -5,
+        }),
+      ),
+    };
     return {
       asphalt,
       curb,
       concrete,
       dirt,
       lines: toGeometry(Lns),
-      mats: {
-        asphalt: new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.95, ...common, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
-        curb: new THREE.MeshStandardMaterial({ color: "#b9b2a4", roughness: 0.9, ...common, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-        concrete: new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.9, ...common, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
-        dirt: new THREE.MeshStandardMaterial({ color: "#a8936e", roughness: 1, ...common }),
-        lines: new THREE.MeshStandardMaterial({ color: "#e3c45a", roughness: 0.7, ...common, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
-      },
+      whiteLines: toGeometry(Wht),
+      mats,
       textures: [asphaltTex, concreteTex],
     };
   }, [campus]);
@@ -223,16 +323,18 @@ export function Roads({ campus }: { campus: Campus }) {
       concrete.dispose();
       dirt.dispose();
       lines.dispose();
+      whiteLines.dispose();
       for (const m of Object.values(mats)) m.dispose();
       for (const t of textures) t.dispose();
     };
-  }, [asphalt, curb, concrete, dirt, lines, mats, textures]);
+  }, [asphalt, curb, concrete, dirt, lines, whiteLines, mats, textures]);
 
   return (
     <group>
       <mesh geometry={curb} material={mats.curb} receiveShadow />
       <mesh geometry={asphalt} material={mats.asphalt} receiveShadow />
       <mesh geometry={lines} material={mats.lines} />
+      <mesh geometry={whiteLines} material={mats.whiteLines} />
       <mesh geometry={dirt} material={mats.dirt} receiveShadow />
       <mesh geometry={concrete} material={mats.concrete} receiveShadow />
     </group>

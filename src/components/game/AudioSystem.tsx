@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { disposeAudio, updateAudio, type DrivingKind } from "@/lib/game/audio";
-import type { Campus } from "@/lib/game/campus-data";
+import { pointInPolygon, type Campus, type XZ } from "@/lib/game/campus-data";
 import { input } from "@/lib/game/input";
 import { vehicleRegistry } from "@/lib/game/vehicles";
 import { live, useGame } from "@/lib/store/game-store";
@@ -13,6 +13,27 @@ const TREE_RADIUS_SQ = 28 * 28;
 const TREE_SATURATION = 10;
 const TREE_INTERVAL = 0.35;
 const LAWN_INTERVAL = 0.2;
+const URBAN_SOFT_AREAS = new Set(["grass", "wood", "pitch"]);
+
+function makeUrbanGrassTest(campus: Campus): (x: number, z: number) => boolean {
+  const polys: { pts: XZ[]; x0: number; x1: number; z0: number; z1: number }[] = [];
+  for (const a of campus.areas) {
+    if (!URBAN_SOFT_AREAS.has(a.kind) || a.pts.length < 3) continue;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (const [x, z] of a.pts) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    polys.push({ pts: a.pts, x0, x1, z0, z1 });
+  }
+  return (x: number, z: number) =>
+    polys.some((p) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && pointInPolygon(x, z, p.pts));
+}
 
 type SampleState = {
   treeTimer: number;
@@ -45,6 +66,7 @@ export function AudioSystem({ campus }: { campus: Campus }) {
     st.lawnFn = null;
     st.lawnTimer = 0;
     st.treeTimer = 0;
+    st.onGrass = false;
   }, [campus]);
 
   useEffect(() => () => disposeAudio(), []);
@@ -90,7 +112,9 @@ export function AudioSystem({ campus }: { campus: Campus }) {
         st.lawnTimer -= dt;
         if (st.lawnTimer <= 0) {
           st.lawnTimer = LAWN_INTERVAL;
-          if (!st.lawnFn) st.lawnFn = lawnTest(campus);
+          if (!st.lawnFn) {
+            st.lawnFn = campus.theme === "urban" ? makeUrbanGrassTest(campus) : lawnTest(campus);
+          }
           st.onGrass = st.lawnFn(px, pz);
         }
       }
@@ -120,6 +144,7 @@ export function AudioSystem({ campus }: { campus: Campus }) {
       treeDensity: st.treeDensity,
       nightFactor: live.nightFactor,
       onGrass: st.onGrass,
+      urban: campus.theme === "urban" ? 1 : 0,
     });
   });
 

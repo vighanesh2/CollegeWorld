@@ -125,7 +125,9 @@ export function Vegetation({ campus, shadows }: { campus: Campus; shadows: boole
     return campus.trees.map(([x, z, h, , k, ci]) => {
       const conifer = k === 1;
       const flowering =
-        !conifer && ((x * 7.13 + z * 3.71) % 1 + 1) % 1 < 0.045 && pointInPolygon(x, z, campus.campus);
+        !conifer &&
+        ((x * 7.13 + z * 3.71) % 1 + 1) % 1 < (campus.theme === "urban" ? 0.025 : 0.045) &&
+        (campus.theme === "urban" || pointInPolygon(x, z, campus.campus));
       const blossom = flowering ? ((x * 1.7) % 2 > 1 ? "pink" : "white") : null;
       return {
         x,
@@ -138,7 +140,7 @@ export function Vegetation({ campus, shadows }: { campus: Campus; shadows: boole
       };
     });
   }, [campus]);
-  const shrubs = useMemo(() => shrubSpots(campus), [campus]);
+  const shrubs = useMemo(() => (campus.theme === "urban" ? [] : shrubSpots(campus)), [campus]);
 
   const colliders = useMemo<StaticShape[]>(
     () =>

@@ -14,11 +14,11 @@ import {
 } from "@/lib/game/time-of-day";
 import { live, useGame } from "@/lib/store/game-store";
 
-const SKY_RADIUS = 1800;
-const BODY_DIST = 1400;
+const SKY_RADIUS = 2400;
+const BODY_DIST = 1900;
 const STAR_COUNT = 1600;
-const SHADOW_HALF = 80;
-const SHADOW_DIST = 95;
+const SHADOW_HALF = 110;
+const SHADOW_DIST = 220;
 
 // Pre-allocated scratch vectors for texel-snapping the directional shadow camera (zero per-frame allocs).
 const _worldUp = new THREE.Vector3(0, 1, 0);
@@ -622,7 +622,7 @@ export function SkySystem({
         shadow-camera-top={SHADOW_HALF}
         shadow-camera-bottom={-SHADOW_HALF}
         shadow-camera-near={1}
-        shadow-camera-far={300}
+        shadow-camera-far={600}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />

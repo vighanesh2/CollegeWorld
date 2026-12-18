@@ -1,6 +1,7 @@
 /**
- * Runtime access to public/world/campus.json, produced offline by scripts/prepare_geodata.py
- * from OpenStreetMap (ODbL) and USGS 3DEP elevation. Scene convention: east +X, north -Z, up +Y, meters.
+ * Runtime access to compiled world files (public/world/campus.json, public/world/manhattan.json),
+ * produced offline from OpenStreetMap (ODbL) and USGS 3DEP elevation.
+ * Scene convention: east +X, north -Z, up +Y, meters.
  */
 
 import { inMansionGrounds, mansionLayout } from "./mansion";
@@ -8,6 +9,36 @@ import { inStadium, stadiumLayout } from "./stadium";
 
 export type XZ = [number, number];
 export type Verification = "verified" | "estimated" | "fictionalized" | "pending";
+
+export type CampusId = "old-westbury" | "manhattan";
+export type CampusTheme = "suburban" | "urban";
+
+export type CampusMeta = {
+  id: CampusId;
+  label: string;
+  subtitle: string;
+  url: string;
+  theme: CampusTheme;
+};
+
+export const CAMPUSES: Record<CampusId, CampusMeta> = {
+  "old-westbury": {
+    id: "old-westbury",
+    label: "Old Westbury",
+    subtitle: "Long Island, NY",
+    url: "/world/campus.json",
+    theme: "suburban",
+  },
+  manhattan: {
+    id: "manhattan",
+    label: "Manhattan",
+    subtitle: "New York City, NY",
+    url: "/world/manhattan.json",
+    theme: "urban",
+  },
+};
+
+export const CAMPUS_LIST: CampusMeta[] = [CAMPUSES["old-westbury"], CAMPUSES.manhattan];
 
 export type BuildingKind =
   | "default"
@@ -40,7 +71,25 @@ export type BuildingKind =
   | "tytel"
   | "print"
   | "barn"
-  | "food";
+  | "food"
+  // Manhattan (NYIT NYC + surrounding landmarks)
+  | "nyit_guiliano"
+  | "nyit_tech"
+  | "nyit_sab"
+  | "nyit_33w60"
+  | "nyit_beaumont"
+  | "nyit_auditorium"
+  | "nyc_columbus_monument"
+  | "nyc_deutsche_bank"
+  | "nyc_mad"
+  | "nyc_1cpw"
+  | "nyc_15cpw"
+  | "nyc_met_opera"
+  | "nyc_geffen"
+  | "nyc_koch"
+  | "nyc_hearst"
+  | "nyc_220cps"
+  | "nyc_generic";
 
 export type BuildingData = {
   id: string;
@@ -54,9 +103,23 @@ export type BuildingData = {
   obb: { x: number; z: number; angle: number; length: number; width: number };
   verification: Verification;
   sourceId: string;
+  /** Optional OSM facade metadata (used by Manhattan batched architecture). */
+  color?: string | null;
+  material?: string | null;
+  minHeight?: number;
+  isPart?: boolean;
+  /** True for NYIT university buildings inside the Manhattan urban context. */
+  isCampus?: boolean;
 };
 
-export type RoadData = { kind: "road" | "foot"; hw: string; w: number; pts: XZ[]; name?: string | null };
+export type RoadData = {
+  kind: "road" | "foot";
+  hw: string;
+  w: number;
+  pts: XZ[];
+  name?: string | null;
+  oneway?: boolean;
+};
 export type AreaKind = "parking" | "water" | "wood" | "court" | "track" | "pitch" | "sand" | "grass" | "plaza";
 export type AreaData = { kind: AreaKind; pts: XZ[]; name?: string | null };
 
@@ -69,8 +132,31 @@ export type LandmarkData = {
   verification: Verification;
 };
 
+export type UrbanPropsData = {
+  /** Subway entrance [x, z] positions (OSM railway=subway_entrance). */
+  subways?: XZ[];
+  /** Traffic signal [x, z, phaseGroup] positions. */
+  signals?: [number, number, number][];
+  /** Crosswalk [x, z, angleRad, widthM] positions. */
+  crossings?: [number, number, number, number][];
+  /** Decorative fountain basins (e.g. Revson Fountain, Columbus Circle). */
+  fountains?: { pts: XZ[]; name?: string | null }[];
+  /** Columbus Monument center. */
+  monument?: { x: number; z: number; name: string };
+};
+
+export type ShuttleData = {
+  road: XZ;
+  stop: XZ;
+  angle: number;
+  normal: XZ;
+  verification: Verification;
+};
+
 export type CampusData = {
   version: number;
+  id?: CampusId;
+  theme?: CampusTheme;
   attribution: string;
   crs: string;
   origin: { easting: number; northing: number; datumElevation: number };
@@ -85,16 +171,19 @@ export type CampusData = {
   /** [x, z, rotationY, colorIndex] */
   cars: [number, number, number, number][];
   landmarks: LandmarkData[];
-  shuttle: { road: XZ; stop: XZ; angle: number; normal: XZ; verification: Verification };
+  shuttle?: ShuttleData | null;
   spawn: { x: number; y: number; z: number; facing: number };
+  props?: UrbanPropsData;
 };
 
 export type Campus = CampusData & {
+  id: CampusId;
+  theme: CampusTheme;
   heights: Float32Array;
   heightAt: (x: number, z: number) => number;
 };
 
-function decode(data: CampusData): Campus {
+function decode(id: CampusId, data: CampusData): Campus {
   const { nx, nz, d, x0, z0, scale } = data.dem;
   const bin = atob(data.dem.data);
   const bytes = new Uint8Array(bin.length);
@@ -122,24 +211,40 @@ function decode(data: CampusData): Campus {
     return h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
   };
 
-  // Keep the lawn-tree scatter out of the mansion's formal grounds and the stadium.
-  const grounds = mansionLayout(data.buildings, data.landmarks);
-  const stadium = stadiumLayout(data.areas, data.roads, data.buildings);
-  const trees = data.trees.filter(
-    ([x, z]) => !(grounds && inMansionGrounds(grounds, x, z)) && !(stadium && inStadium(stadium, x, z)),
-  );
+  const theme: CampusTheme = data.theme ?? CAMPUSES[id].theme;
 
-  return { ...data, trees, heights, heightAt };
+  // Keep the lawn-tree scatter out of the mansion's formal grounds and the stadium.
+  let trees = data.trees;
+  if (theme === "suburban") {
+    const grounds = mansionLayout(data.buildings, data.landmarks);
+    const stadium = stadiumLayout(data.areas, data.roads, data.buildings);
+    trees = data.trees.filter(
+      ([x, z]) => !(grounds && inMansionGrounds(grounds, x, z)) && !(stadium && inStadium(stadium, x, z)),
+    );
+  }
+
+  return { ...data, id: data.id ?? id, theme, trees, heights, heightAt };
 }
 
-let promise: Promise<Campus> | null = null;
-let loaded: Campus | null = null;
+const promises = new Map<CampusId, Promise<Campus>>();
+const loadedMap = new Map<CampusId, Campus>();
+let activeId: CampusId = "old-westbury";
 
-/** Fetch once, reporting honest byte progress (0..1) when the server sends a length. */
-export function loadCampus(onProgress?: (p: number) => void): Promise<Campus> {
-  if (promise) return promise;
-  promise = (async () => {
-    const res = await fetch("/world/campus.json");
+export function getCampusPromise(id: CampusId): Promise<Campus> | undefined {
+  return promises.get(id);
+}
+
+/** Fetch once per campus, reporting honest byte progress (0..1) when the server sends a length. */
+export function loadCampus(id: CampusId = "old-westbury", onProgress?: (p: number) => void): Promise<Campus> {
+  activeId = id;
+  const existing = promises.get(id);
+  if (existing) {
+    if (loadedMap.has(id)) onProgress?.(1);
+    return existing;
+  }
+  const meta = CAMPUSES[id];
+  const p = (async () => {
+    const res = await fetch(meta.url);
     if (!res.ok || !res.body) throw new Error(`World data failed to load (${res.status})`);
     const total = Number(res.headers.get("content-length")) || 0;
     const reader = res.body.getReader();
@@ -159,14 +264,23 @@ export function loadCampus(onProgress?: (p: number) => void): Promise<Campus> {
       o += c.length;
     }
     onProgress?.(1);
-    loaded = decode(JSON.parse(new TextDecoder().decode(all)) as CampusData);
-    return loaded;
+    const decoded = decode(id, JSON.parse(new TextDecoder().decode(all)) as CampusData);
+    loadedMap.set(id, decoded);
+    return decoded;
   })();
-  return promise;
+  p.catch(() => {
+    promises.delete(id);
+  });
+  promises.set(id, p);
+  return p;
 }
 
-export function getCampus(): Campus | null {
-  return loaded;
+export function setActiveCampusId(id: CampusId) {
+  activeId = id;
+}
+
+export function getCampus(id?: CampusId): Campus | null {
+  return loadedMap.get(id ?? activeId) ?? null;
 }
 
 export function pointInPolygon(x: number, z: number, poly: XZ[]) {

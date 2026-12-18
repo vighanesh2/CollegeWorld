@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { AreaKind, Campus, XZ } from "@/lib/game/campus-data";
 import { inStadium, stadiumLayout } from "@/lib/game/stadium";
 import { addSurface } from "@/lib/game/surface-height";
-import { asphaltTexture, paverTexture } from "@/lib/game/textures";
+import { asphaltTexture, concreteTexture, paverTexture } from "@/lib/game/textures";
 
 /**
  * Hard surfaces from OSM areas (plaza, parking, courts, pitches) as polygons draped on the
@@ -102,15 +102,16 @@ const off = (f: number) => ({ polygonOffset: true, polygonOffsetFactor: f, polyg
 
 export function Surfaces({ campus }: { campus: Campus }) {
   const meshes = useMemo(() => {
+    const isUrban = campus.theme === "urban";
     const of = (k: AreaKind) => campus.areas.filter((a) => a.kind === k).map((a) => a.pts);
     const plaza = of("plaza");
     const parking = of("parking");
     const courts = of("court");
     // The President's Stadium track is drawn by <Stadium>; keep any other tracks.
-    const S = stadiumLayout(campus.areas, campus.roads, campus.buildings);
+    const S = isUrban ? null : stadiumLayout(campus.areas, campus.roads, campus.buildings);
     const tracks = of("track").filter((pts) => !S || !pts.some(([x, z]) => inStadium(S, x, z, 10)));
 
-    const paver = paverTexture().clone();
+    const paver = (isUrban ? concreteTexture() : paverTexture()).clone();
     paver.needsUpdate = true;
     const asphalt = asphaltTexture().clone();
     asphalt.needsUpdate = true;
@@ -118,13 +119,31 @@ export function Surfaces({ campus }: { campus: Campus }) {
     const list = [
       { g: drape(campus, parking, 0.05, 1 / 8), m: new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.95, ...off(-2) }) },
       { g: outline(campus, parking, 0.18, 0.08), m: new THREE.MeshStandardMaterial({ color: "#e3b52a", ...off(-4) }) },
-      { g: drape(campus, plaza, 0.06, 1 / 3), m: new THREE.MeshStandardMaterial({ map: paver, roughness: 0.9, ...off(-2) }) },
+      {
+        g: drape(campus, plaza, 0.06, isUrban ? 1 / 4 : 1 / 3),
+        m: new THREE.MeshStandardMaterial({ map: paver, ...(isUrban ? { color: "#e4e0d8" } : {}), roughness: 0.9, ...off(-2) }),
+      },
       { g: drape(campus, courts, 0.05, 1 / 10), m: new THREE.MeshStandardMaterial({ color: "#3f6b8f", roughness: 0.9, ...off(-2) }) },
       { g: outline(campus, courts, 0.1, 0.08), m: new THREE.MeshStandardMaterial({ color: "#eef2f4", ...off(-4) }) },
       { g: drape(campus, tracks, 0.04, 1 / 10), m: new THREE.MeshStandardMaterial({ color: "#b0553e", roughness: 0.95, ...off(-1) }) },
     ];
     // Filled surfaces carry vehicles (lib/game/surface-height.ts); painted outlines are too thin to matter.
     for (const [i, x] of list.entries()) if (i !== 1 && i !== 4) addSurface(campus, x.g);
+    if (isUrban) {
+      const mon = campus.props?.monument;
+      const water = of("water").filter((pts) => {
+        if (!mon || pts.length === 0) return true;
+        const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+        return Math.hypot(cx - mon.x, cz - mon.z) > 22;
+      });
+      if (water.length > 0) {
+        list.push({
+          g: drape(campus, water, 0.03, 1 / 12),
+          m: new THREE.MeshStandardMaterial({ color: "#3b6e8c", roughness: 0.18, metalness: 0.25, ...off(-1) }),
+        });
+      }
+    }
     return list;
   }, [campus]);
 
