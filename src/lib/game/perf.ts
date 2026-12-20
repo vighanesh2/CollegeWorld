@@ -77,9 +77,23 @@ export function stepTierUp(tier: PerfTier): PerfTier {
   return "high";
 }
 
+/** Phones and coarse-pointer tablets. Used to start cheap and show touch controls. */
+export function isMobilePlay(): boolean {
+  if (typeof window === "undefined") return false;
+  const coarse = window.matchMedia("(pointer: coarse)").matches;
+  const noHover = window.matchMedia("(hover: none)").matches;
+  const touch = navigator.maxTouchPoints > 0;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const narrow = Math.min(w, h) <= 820;
+  const phoneSized = w <= 900 || h <= 540;
+  return coarse || noHover || phoneSized || (touch && narrow);
+}
+
 /** Pick a sensible initial tier in "auto" mode based on coarse hardware hints. */
 export function initialAutoTier(): PerfTier {
   if (typeof navigator === "undefined") return "medium";
+  if (isMobilePlay()) return "low";
   const cores = navigator.hardwareConcurrency ?? 8;
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
   if (cores <= 4 || mem <= 4) return "low";

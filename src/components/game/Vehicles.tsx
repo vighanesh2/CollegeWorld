@@ -137,13 +137,14 @@ function Vehicle({ spec, model, campus }: { spec: VehicleSpec; model: FlatModel;
     let v = Math.abs(s.cmd - actual) > 1.2 ? actual : s.cmd;
     let steer = 0;
     if (active) {
-      const thr = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
-      steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+      const analog = Math.hypot(input.moveX, input.moveY) > 0.08;
+      const thr = analog ? -input.moveY : (input.forward ? 1 : 0) - (input.back ? 1 : 0);
+      steer = analog ? -input.moveX : (input.left ? 1 : 0) - (input.right ? 1 : 0);
       const top = input.sprint ? H.boostSpeed : H.maxSpeed;
       if (thr > 0) v = v < 0 ? approach(v, 0, H.brake * dt) : approach(v, top, H.accel * dt);
       else if (thr < 0) v = v > 0 ? approach(v, 0, H.brake * dt) : approach(v, -H.reverse, H.accel * 0.6 * dt);
       else v = approach(v, 0, H.drag * dt);
-      if (input.jump) v = approach(v, 0, H.brake * 1.6 * dt); // handbrake
+      if (input.jump || (input.jumpAt > 0 && performance.now() - input.jumpAt < 180)) v = approach(v, 0, H.brake * 1.6 * dt); // handbrake
     } else {
       v = approach(v, 0, H.brake * dt);
     }

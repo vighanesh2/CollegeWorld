@@ -6,6 +6,7 @@ import { effectiveHour, formatClock, type TimeMode } from "@/lib/game/time-of-da
 import { live, useGame } from "@/lib/store/game-store";
 import { BigMap } from "./BigMap";
 import { Minimap } from "./Minimap";
+import { useTouchPlay } from "./TouchControls";
 
 const chip =
   "rounded-[2px] border border-white/12 bg-[#0c0e11]/78 text-[#f5f5f2] backdrop-blur-md";
@@ -34,6 +35,7 @@ export function HUD() {
   const prompt = useGame((s) => s.prompt);
   const driving = useGame((s) => s.driving);
   const perfNotice = useGame((s) => s.perfNotice);
+  const touch = useTouchPlay();
   const inCar = !!driving && driving !== "bike";
 
   const campus = ready ? getCampus(campusId) : null;
@@ -42,44 +44,57 @@ export function HUD() {
   const nearL = LANDMARKS.find((l) => l.id === near);
 
   return (
-    <div className="pointer-events-none absolute inset-0 select-none">
+    <div className="pointer-events-none absolute inset-0 z-[15] select-none">
       {/* top-right status strip */}
-      <div className="pointer-events-auto absolute right-4 top-4 flex items-center gap-1.5">
-        <TimeToggle />
-        <div className={`${chip} px-3 py-1.5 text-xs tabular-nums`}>
+      <div
+        className="pointer-events-auto absolute flex items-center gap-1.5"
+        style={{
+          right: "max(12px, env(safe-area-inset-right))",
+          top: "max(12px, env(safe-area-inset-top))",
+        }}
+      >
+        <TimeToggle compact={touch} />
+        <div className={`${chip} px-2.5 py-1.5 text-xs tabular-nums ${touch ? "px-2" : "px-3"}`}>
           <span className="font-semibold text-[#f5f5f2]">{discovered.length}</span>
           <span className="text-white/45"> / {LANDMARKS.length}</span>
         </div>
         <button
           type="button"
           onClick={toggleMap}
-          className={`${chipInteractive} px-3 py-1.5 text-xs font-medium`}
+          className={`${chipInteractive} px-2.5 py-1.5 text-xs font-medium`}
         >
-          Map <kbd className={keycap}>M</kbd>
+          Map {!touch && <kbd className={keycap}>M</kbd>}
         </button>
         <button
           type="button"
           onClick={() => setPaused(true)}
-          className={`${chipInteractive} px-3 py-1.5 text-xs font-medium`}
+          className={`${chipInteractive} px-2.5 py-1.5 text-xs font-medium`}
         >
-          Menu <kbd className={keycap}>Esc</kbd>
+          Menu {!touch && <kbd className={keycap}>Esc</kbd>}
         </button>
       </div>
 
       {/* radar */}
       {!mapOpen && (
-        <div className="absolute bottom-5 left-5">
-          <Minimap size={210} />
+        <div
+          className="absolute"
+          style={
+            touch
+              ? { left: "max(10px, env(safe-area-inset-left))", top: "max(56px, calc(env(safe-area-inset-top) + 48px))" }
+              : { left: 20, bottom: 20 }
+          }
+        >
+          <Minimap size={touch ? 108 : 210} />
         </div>
       )}
-      {driving && !mapOpen && <Speedometer kmh />}
+      {driving && !mapOpen && <Speedometer kmh touch={touch} />}
 
       {/* vehicle prompt */}
       {prompt && !mapOpen && (
-        <div className="absolute bottom-24 left-1/2 -translate-x-1/2">
+        <div className={`absolute left-1/2 -translate-x-1/2 ${touch ? "bottom-[9.5rem]" : "bottom-24"}`}>
           <div className={`${chip} flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium tracking-wide`}>
             <kbd className="rounded-[2px] bg-[#f5f5f2] px-2 py-[3px] font-display text-xs font-bold uppercase leading-none tracking-[0.06em] text-[#0c0e11]">
-              F
+              {touch ? "Use" : "F"}
             </kbd>
             <span>{prompt}</span>
           </div>
@@ -90,9 +105,13 @@ export function HUD() {
 
       {/* building / zone name banner */}
       {nearL && !mapOpen && (
-        <div key={nearL.id} className="absolute left-1/2 top-20 -translate-x-1/2 text-center">
+        <div
+          key={nearL.id}
+          className={`absolute left-1/2 -translate-x-1/2 text-center ${touch ? "max-w-[92vw]" : "top-20"}`}
+          style={touch ? { top: "max(176px, calc(env(safe-area-inset-top) + 168px))" } : undefined}
+        >
           <p
-            className="animate-zone whitespace-nowrap px-4 font-display text-2xl font-bold uppercase tracking-[0.18em] text-[#f5f5f2] sm:text-3xl"
+            className={`animate-zone px-4 font-display font-bold uppercase tracking-[0.18em] text-[#f5f5f2] ${touch ? "text-base leading-tight" : "whitespace-nowrap text-2xl sm:text-3xl"}`}
             style={{ textShadow: "0 2px 12px rgba(0,0,0,0.8), 0 1px 2px rgba(0,0,0,0.9)" }}
           >
             {nearL.name}
@@ -105,40 +124,42 @@ export function HUD() {
         <div
           role="status"
           aria-live="polite"
-          className="animate-snap absolute bottom-12 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-white/12 bg-[#0c0e11]/82 px-3 py-1 text-xs text-white/80 backdrop-blur-md"
+          className={`animate-snap absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-white/12 bg-[#0c0e11]/82 px-3 py-1 text-xs text-white/80 backdrop-blur-md ${touch ? "bottom-[9.5rem]" : "bottom-12"}`}
         >
           {perfNotice}
         </div>
       )}
 
       {/* compact controls strip */}
-      <div
-        className={`absolute bottom-4 right-4 flex items-center gap-4 whitespace-nowrap rounded-[2px] border border-white/12 bg-[#0c0e11]/72 px-3.5 py-2 text-[11px] font-medium text-white/75 backdrop-blur-md ${mapOpen ? "hidden" : ""}`}
-      >
-        {(driving
-          ? ([
-              ["W/S", inCar ? "Drive" : "Pedal"],
-              ["A/D", "Steer"],
-              ["Shift", "Boost"],
-              ["Space", "Brake"],
-              ["F", "Exit"],
-            ] as [string, string][])
-          : FOOT_CONTROLS
-        ).map(([key, action]) => (
-          <span key={key} className="flex items-center gap-1.5">
-            <kbd className="rounded-[2px] border border-white/18 bg-white/10 px-1.5 py-[3px] font-display text-[11px] font-bold uppercase leading-none tracking-[0.06em] text-[#f5f5f2]">
-              {key}
-            </kbd>
-            <span>{action}</span>
-          </span>
-        ))}
-      </div>
+      {!touch && (
+        <div
+          className={`absolute bottom-4 right-4 flex items-center gap-4 whitespace-nowrap rounded-[2px] border border-white/12 bg-[#0c0e11]/72 px-3.5 py-2 text-[11px] font-medium text-white/75 backdrop-blur-md ${mapOpen ? "hidden" : ""}`}
+        >
+          {(driving
+            ? ([
+                ["W/S", inCar ? "Drive" : "Pedal"],
+                ["A/D", "Steer"],
+                ["Shift", "Boost"],
+                ["Space", "Brake"],
+                ["F", "Exit"],
+              ] as [string, string][])
+            : FOOT_CONTROLS
+          ).map(([key, action]) => (
+            <span key={key} className="flex items-center gap-1.5">
+              <kbd className="rounded-[2px] border border-white/18 bg-white/10 px-1.5 py-[3px] font-display text-[11px] font-bold uppercase leading-none tracking-[0.06em] text-[#f5f5f2]">
+                {key}
+              </kbd>
+              <span>{action}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 /** Clock + day/night mode switcher cycling Auto (user local time) -> Day -> Night. */
-function TimeToggle() {
+function TimeToggle({ compact }: { compact: boolean }) {
   const timeMode = useGame((s) => s.timeMode);
   const cycleTimeMode = useGame((s) => s.cycleTimeMode);
   const [now, setNow] = useState(() => new Date());
@@ -170,7 +191,7 @@ function TimeToggle() {
       onClick={cycleTimeMode}
       title={title}
       aria-label={title}
-      className={`${chipInteractive} flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium`}
+      className={`${chipInteractive} flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium`}
     >
       {isNight ? (
         <svg className="h-3.5 w-3.5 text-white/75" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -183,13 +204,13 @@ function TimeToggle() {
         </svg>
       )}
       <span className={timeMode === "auto" ? "tabular-nums" : ""}>{label[timeMode]}</span>
-      <kbd className={keycap}>T</kbd>
+      {!compact && <kbd className={keycap}>T</kbd>}
     </button>
   );
 }
 
 /** Speed readout while riding or driving (polls the per-frame live state). */
-function Speedometer({ kmh }: { kmh: boolean }) {
+function Speedometer({ kmh, touch }: { kmh: boolean; touch: boolean }) {
   const [v, setV] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setV(live.speed), 100);
@@ -197,8 +218,10 @@ function Speedometer({ kmh }: { kmh: boolean }) {
   }, []);
   const value = Math.round(kmh ? v * 3.6 : v * 2.237);
   return (
-    <div className={`${chip} absolute bottom-6 left-[240px] flex items-baseline gap-1.5 px-4 py-2`}>
-      <span className="font-display text-3xl font-bold leading-none tabular-nums text-[#f5f5f2]">
+    <div
+      className={`${chip} absolute flex items-baseline gap-1.5 px-3 py-1.5 ${touch ? "bottom-[9.4rem] left-3" : "bottom-6 left-[240px] px-4 py-2"}`}
+    >
+      <span className={`font-display font-bold leading-none tabular-nums text-[#f5f5f2] ${touch ? "text-2xl" : "text-3xl"}`}>
         {value}
       </span>
       <span className="font-display text-xs font-semibold uppercase tracking-[0.12em] text-white/55">

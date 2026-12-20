@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { pointInPolygon, type Campus, type XZ } from "@/lib/game/campus-data";
+import { isMobilePlay } from "@/lib/game/perf";
 
 /**
  * Cheap procedural crowds. Walkers are instanced; event and pie scenes are a handful of
@@ -573,11 +574,13 @@ function PieScene({ campus }: { campus: Campus }) {
 export function Npcs({ campus }: { campus: Campus }) {
   const campusWalkers = useMemo(() => {
     const routes = collectRoutes(campus, "campus");
-    return makeWalkers(campus, routes, campus.theme === "urban" ? 18 : 28, 3);
+    const mobile = isMobilePlay();
+    const count = campus.theme === "urban" ? (mobile ? 10 : 18) : mobile ? 14 : 28;
+    return makeWalkers(campus, routes, count, 3);
   }, [campus]);
   const cityWalkers = useMemo(() => {
     if (campus.theme !== "urban") return [];
-    return makeWalkers(campus, collectRoutes(campus, "city"), 16, 11);
+    return makeWalkers(campus, collectRoutes(campus, "city"), isMobilePlay() ? 8 : 16, 11);
   }, [campus]);
 
   const booth =

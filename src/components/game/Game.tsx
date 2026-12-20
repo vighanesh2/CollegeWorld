@@ -7,11 +7,14 @@ import type { CampusId } from "@/lib/game/campus-data";
 import { useGame } from "@/lib/store/game-store";
 import { HUD } from "@/components/ui/HUD";
 import { PauseMenu, StartScreen } from "@/components/ui/Menus";
+import { TouchControls } from "@/components/ui/TouchControls";
+import { isMobilePlay } from "@/lib/game/perf";
 
 // Three.js + Rapier (WASM) only run in the browser.
 const GameCanvas = dynamic(() => import("./GameCanvas"), { ssr: false });
 
 function lockPointer() {
+  if (isMobilePlay()) return;
   const el = document.querySelector<HTMLElement>("[data-game-canvas]");
   // requestPointerLock can reject (e.g. user gesture rules); mouse-drag look still works.
   try {
@@ -65,6 +68,7 @@ export function Game() {
     // Browsers swallow Esc while pointer-locked and just release the lock: treat that as pause.
     const onLockChange = () => {
       const g = useGame.getState();
+      if (isMobilePlay()) return;
       if (!document.pointerLockElement && g.started && !g.paused && !g.mapOpen) g.setPaused(true);
     };
     // Clicking the world re-captures the mouse after a resume or a lost lock.
@@ -88,8 +92,9 @@ export function Game() {
   }, [started, paused]);
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#0e1114]">
+    <div className="fixed inset-0 overflow-hidden bg-[#0e1114] touch-none">
       <GameCanvas />
+      <TouchControls />
       {started && <HUD />}
       {!started && <StartScreen onStart={begin} />}
       {started && paused && <PauseMenu onResume={resume} onSelectCampus={handleSelectCampus} />}

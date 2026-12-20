@@ -20,7 +20,7 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
 
   return (
     <div
-      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-end pb-[12vh] select-none"
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-end pb-[max(12vh,env(safe-area-inset-bottom))] select-none"
       style={{
         background:
           "radial-gradient(ellipse 85% 75% at 50% 42%, rgba(0,0,0,0) 42%, rgba(8,10,13,0.52) 100%), linear-gradient(to top, rgba(8,10,13,0.68) 0%, rgba(8,10,13,0) 32%)",
@@ -120,12 +120,12 @@ export function PauseMenu({
 
   return (
     <div
-      className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[3px]"
+      className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/60 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-[3px]"
       role="dialog"
       aria-modal="true"
       aria-label="Paused"
     >
-      <div className="animate-snap w-full max-w-sm rounded-[2px] border border-white/12 bg-[#0d0f12]/94 p-6 text-[#f5f5f2] shadow-2xl">
+      <div className="animate-snap my-auto max-h-[min(92dvh,720px)] w-full max-w-sm overflow-y-auto rounded-[2px] border border-white/12 bg-[#0d0f12]/94 p-6 text-[#f5f5f2] shadow-2xl">
         {credits ? (
           <>
             <h2 className="font-display text-2xl font-bold uppercase tracking-[0.14em] text-[#f5f5f2]">

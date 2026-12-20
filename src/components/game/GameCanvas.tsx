@@ -7,6 +7,7 @@ import { CuboidCollider, Physics, RigidBody } from "@react-three/rapier";
 import { attachInput } from "@/lib/game/input";
 import { getCampus, loadCampus, type Campus, type CampusId } from "@/lib/game/campus-data";
 import {
+  isMobilePlay,
   stepTierDown,
   stepTierUp,
   TIER_CONFIG,
@@ -205,10 +206,12 @@ const CANVAS_GL = { antialias: false, powerPreference: "high-performance" as con
 const CANVAS_CAMERA = { fov: 60, near: 0.2, far: 4500, position: [0, 80, 0] as [number, number, number] };
 
 function targetPixelRatio(cfg: TierConfig): number {
-  const raw = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
+  const mobile = isMobilePlay();
+  const raw = Math.min(window.devicePixelRatio || 1, mobile ? Math.min(cfg.maxDpr, 0.7) : cfg.maxDpr);
+  const budget = mobile ? Math.min(cfg.maxPixels, 480_000) : cfg.maxPixels;
   const px = Math.max(1, window.innerWidth) * Math.max(1, window.innerHeight) * raw * raw;
-  if (px <= cfg.maxPixels) return raw;
-  return Math.max(0.5, raw * Math.sqrt(cfg.maxPixels / px));
+  if (px <= budget) return raw;
+  return Math.max(0.45, raw * Math.sqrt(budget / px));
 }
 
 function syncLiveTier(cfg: TierConfig) {
@@ -346,7 +349,7 @@ function PerformanceManager({ activeTier }: { activeTier: PerfTier }) {
         msg = `Graphics lowered to ${TIER_CONFIG[next].label}`;
         p.cooldown = STEP_DOWN_COOLDOWN_SEC;
       }
-    } else if (p.ema > HIGH_FPS_THRESHOLD && tier === "low") {
+    } else if (p.ema > HIGH_FPS_THRESHOLD && tier === "low" && !isMobilePlay()) {
       p.highTime += dt;
       p.lowTime = 0;
       if (p.highTime >= HIGH_FPS_HOLD_SEC && p.cooldown <= 0) {
@@ -403,7 +406,7 @@ const GameCanvas = memo(function GameCanvas() {
   }, []);
 
   return (
-    <div ref={wrap} className="absolute inset-0" data-game-canvas>
+    <div ref={wrap} className="absolute inset-0 touch-none" data-game-canvas>
       <Canvas
         shadows="percentage"
         dpr={CANVAS_DPR}

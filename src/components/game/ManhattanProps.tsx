@@ -9,6 +9,7 @@ import { applyLookToMaterial } from "@/lib/game/look-uniforms";
 import { flattenModel, tameMaterials, type FlatModel } from "@/lib/game/model-utils";
 import { StaticShapes, type StaticShape } from "@/lib/game/static-colliders";
 import { rideHeight } from "@/lib/game/surface-height";
+import { isMobilePlay } from "@/lib/game/perf";
 import { live } from "@/lib/store/game-store";
 import { inMayfestStreet } from "./Mayfest";
 
@@ -109,6 +110,7 @@ const MAX_BINS = 90;
 const MONUMENT_CLEAR_R = 28;
 
 const VEHICLE_COUNT = 38;
+const VEHICLE_COUNT_MOBILE = 16;
 const MIN_TRAFFIC_ROAD_W = 9.0;
 const MIN_TRAFFIC_ROAD_LEN = 60;
 const ICONIC_CORRIDORS = /broadway|central park|59th|58th|57th|55th|columbus|8th avenue|7th avenue|amsterdam/i;
@@ -713,7 +715,8 @@ function buildTrafficRoutes(campus: Campus): { routes: TrafficRoute[]; vehicles:
   const sample = { x: 0, z: 0, ux: 0, uz: 1 };
   const routeSlotCount = new Int32Array(routes.length);
 
-  for (let i = 0; i < VEHICLE_COUNT; i++) {
+  const vehicleCount = isMobilePlay() ? VEHICLE_COUNT_MOBILE : VEHICLE_COUNT;
+  for (let i = 0; i < vehicleCount; i++) {
     const routeIdx = i % routes.length;
     const route = routes[routeIdx];
     const slot = routeSlotCount[routeIdx]++;
@@ -724,13 +727,13 @@ function buildTrafficRoutes(campus: Campus): { routes: TrafficRoute[]; vehicles:
     const laneOff = route.oneway ? (slot % 2 === 0 ? baseLane * 0.78 : -baseLane * 0.78) : baseLane;
 
     const rSeed = hash1(i * 17.3 + routeIdx * 3.1);
-    const totalPerRoute = Math.ceil((VEHICLE_COUNT - routeIdx) / routes.length);
+    const totalPerRoute = Math.ceil((vehicleCount - routeIdx) / routes.length);
     const s = ((slot + 0.18 + rSeed * 0.55) / totalPerRoute) * route.totalLen;
 
     // Deterministic ~60% yellow cab, ~25% dark sedan, ~15% silver/white
-    const colorSlot = (i * 7 + 3) % VEHICLE_COUNT;
-    const cabCut = Math.round(VEHICLE_COUNT * 0.6);
-    const darkCut = cabCut + Math.round(VEHICLE_COUNT * 0.25);
+    const colorSlot = (i * 7 + 3) % vehicleCount;
+    const cabCut = Math.round(vehicleCount * 0.6);
+    const darkCut = cabCut + Math.round(vehicleCount * 0.25);
     let isCab = false;
     let color: THREE.Color;
     if (colorSlot < cabCut) {
@@ -1007,7 +1010,7 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
         const uz = (bz - az) / len;
         let t = t0;
         while (t < len) {
-          if (lampMats.length >= MAX_LAMPS) break outerLamps;
+          if (lampMats.length >= (isMobilePlay() ? 140 : MAX_LAMPS)) break outerLamps;
           const cx = ax + ux * t;
           const cz = az + uz * t;
           const pref = lampMats.length % 2 === 0 ? 1 : -1;

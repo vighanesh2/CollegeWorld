@@ -234,8 +234,9 @@ export function Player({ campus }: { campus: Campus }) {
     input.dx = input.dy = input.wheel = 0;
 
     const g0 = useGame.getState();
-    const pressed = input.interact && !interactLatch.current && !paused && started;
-    interactLatch.current = input.interact;
+    const interactHeld = input.interact || (input.interactAt > 0 && performance.now() - input.interactAt < 180);
+    const pressed = interactHeld && !interactLatch.current && !paused && started;
+    interactLatch.current = interactHeld;
 
     // ----- in a vehicle -----
     if (g0.driving) {
@@ -318,17 +319,24 @@ export function Player({ campus }: { campus: Campus }) {
     const active = !paused && started;
     let mx = 0;
     let mz = 0;
+    const analog = Math.hypot(input.moveX, input.moveY) > 0.08;
     if (active) {
-      if (input.forward) mz -= 1;
-      if (input.back) mz += 1;
-      if (input.left) mx -= 1;
-      if (input.right) mx += 1;
+      if (analog) {
+        mx = input.moveX;
+        mz = input.moveY;
+      } else {
+        if (input.forward) mz -= 1;
+        if (input.back) mz += 1;
+        if (input.left) mx -= 1;
+        if (input.right) mx += 1;
+      }
     }
     const len = Math.hypot(mx, mz);
     let vx = 0;
     let vz = 0;
     if (len > 0) {
-      const speed = input.sprint ? RUN : WALK;
+      const mag = analog ? Math.min(1, len) : 1;
+      const speed = (input.sprint ? RUN : WALK) * mag;
       const sin = Math.sin(c.yaw);
       const cos = Math.cos(c.yaw);
       const lx = mx / len;
@@ -342,11 +350,12 @@ export function Player({ campus }: { campus: Campus }) {
     const grounded = !!hit && hit.timeOfImpact <= CENTER_TO_FEET + 0.12;
 
     let vy = lv.y;
-    if (active && input.jump && grounded && !jumpLatch.current) {
+    const jumpHeld = input.jump || (input.jumpAt > 0 && performance.now() - input.jumpAt < 180);
+    if (active && jumpHeld && grounded && !jumpLatch.current) {
       vy = JUMP;
       jumpLatch.current = true;
     }
-    if (!input.jump) jumpLatch.current = false;
+    if (!jumpHeld) jumpLatch.current = false;
 
     b.setLinvel({ x: vx, y: vy, z: vz }, true);
     motion.current.speed = Math.hypot(vx, vz);

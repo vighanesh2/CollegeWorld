@@ -1,4 +1,5 @@
 import { pointInPolygon, type Campus, type XZ } from "@/lib/game/campus-data";
+import { isMobilePlay } from "@/lib/game/perf";
 
 type CarTuple = [number, number, number, number];
 
@@ -67,7 +68,7 @@ export function extraParkedCars(campus: Campus): CarTuple[] {
           const facing = side > 0 ? ang : ang + Math.PI;
           out.push([Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.round(facing * 1000) / 1000, Math.floor(hash(x, z) * 11)]);
           placed.push([x, z]);
-          if (out.length >= 70) return out;
+          if (out.length >= (isMobilePlay() ? 28 : 70)) return out;
         }
       }
     }

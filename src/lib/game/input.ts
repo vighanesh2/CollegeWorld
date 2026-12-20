@@ -14,7 +14,19 @@ export const input = {
   /** Accumulated wheel delta since last frame. */
   wheel: 0,
   dragging: false,
+  /** Analog stick, -1..1. X is strafe/steer, Y is back/forward (positive = back). */
+  moveX: 0,
+  moveY: 0,
+  /** performance.now() of the last touch Jump/Brake press, so a short tap still registers. */
+  jumpAt: -1000,
+  /** performance.now() of the last touch Use/Exit press. */
+  interactAt: -1000,
 };
+
+export function clearTouchMove() {
+  input.moveX = 0;
+  input.moveY = 0;
+}
 
 const KEYMAP: Record<string, keyof typeof input> = {
   KeyW: "forward",

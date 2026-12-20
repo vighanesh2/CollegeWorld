@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCampus } from "@/lib/game/campus-data";
 import {
   drawBadge,
@@ -26,6 +26,9 @@ export function BigMap({ onClose }: { onClose: () => void }) {
   const view = useRef({ cx: live.x, cz: live.z, scale: campus?.theme === "urban" ? 0.95 : 1.1 }); // px per metre (CSS px)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const setWaypoint = useGame((s) => s.setWaypoint);
+  const waypoint = useGame((s) => s.waypoint);
+  const pinch = useRef<number | null>(null);
+  const [touchUi] = useState(() => typeof window !== "undefined" && window.innerWidth <= 900);
 
   useEffect(() => {
     view.current = { cx: live.x, cz: live.z, scale: campus?.theme === "urban" ? 0.95 : 1.1 };
@@ -157,11 +160,16 @@ export function BigMap({ onClose }: { onClose: () => void }) {
     <div className="pointer-events-auto absolute inset-0 z-30 flex bg-[#0c0e11]/75 backdrop-blur-[2px]">
       <canvas
         ref={ref}
-        className="absolute inset-0 h-full w-full cursor-grab active:cursor-grabbing"
-        onMouseDown={(e) => {
+        className="absolute inset-0 h-full w-full touch-none cursor-grab active:cursor-grabbing"
+        onPointerDown={(e) => {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            /* Capture can fail if the pointer was already released. */
+          }
           drag.current = { x: e.clientX, y: e.clientY, moved: false };
         }}
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           const d = drag.current;
           if (!d) return;
           const v = view.current;
@@ -173,12 +181,12 @@ export function BigMap({ onClose }: { onClose: () => void }) {
           d.x = e.clientX;
           d.y = e.clientY;
         }}
-        onMouseUp={(e) => {
+        onPointerUp={(e) => {
           const d = drag.current;
           drag.current = null;
           if (d && !d.moved && e.button === 0) setWaypoint(worldAt(e.clientX, e.clientY));
         }}
-        onMouseLeave={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
         onContextMenu={(e) => {
           e.preventDefault();
           setWaypoint(null);
@@ -192,27 +200,74 @@ export function BigMap({ onClose }: { onClose: () => void }) {
           v.cz = wz - (wz - v.cz) * (v.scale / ns);
           v.scale = ns;
         }}
+        onTouchStart={(e) => {
+          if (e.touches.length === 2) {
+            drag.current = null;
+            const a = e.touches[0];
+            const b = e.touches[1];
+            pinch.current = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          }
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length === 2 && pinch.current) {
+            e.preventDefault();
+            const a = e.touches[0];
+            const b = e.touches[1];
+            const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+            const midX = (a.clientX + b.clientX) / 2;
+            const midY = (a.clientY + b.clientY) / 2;
+            const v = view.current;
+            const [wx, wz] = worldAt(midX, midY);
+            const ns = Math.min(5, Math.max(0.3, v.scale * (dist / pinch.current)));
+            v.cx = wx - (wx - v.cx) * (v.scale / ns);
+            v.cz = wz - (wz - v.cz) * (v.scale / ns);
+            v.scale = ns;
+            pinch.current = dist;
+          }
+        }}
+        onTouchEnd={() => {
+          pinch.current = null;
+        }}
       />
 
-      <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-5 whitespace-nowrap rounded-[2px] border border-white/12 bg-[#0c0e11]/85 px-4 py-2 text-[11px] font-medium text-white/75 backdrop-blur-md">
-        <span>Drag to pan</span>
-        <span>Scroll to zoom</span>
-        <span>Click to set waypoint</span>
-        <span>Right-click to clear</span>
-        <span className="flex items-center gap-1.5">
-          <kbd className="rounded-[2px] border border-white/18 bg-white/10 px-1.5 py-[3px] font-display text-[11px] font-bold uppercase leading-none tracking-[0.06em] text-[#f5f5f2]">
-            M
-          </kbd>
-          <kbd className="rounded-[2px] border border-white/18 bg-white/10 px-1.5 py-[3px] font-display text-[11px] font-bold uppercase leading-none tracking-[0.06em] text-[#f5f5f2]">
-            Esc
-          </kbd>
-          <span>Close</span>
-        </span>
+      <div className="pointer-events-none absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-10 flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-[2px] border border-white/12 bg-[#0c0e11]/85 px-4 py-2 text-[11px] font-medium text-white/75 backdrop-blur-md">
+        {touchUi ? (
+          <>
+            <span>Drag to pan</span>
+            <span>Pinch to zoom</span>
+            <span>Tap to set waypoint</span>
+          </>
+        ) : (
+          <>
+            <span>Drag to pan</span>
+            <span>Scroll to zoom</span>
+            <span>Click to set waypoint</span>
+            <span>Right-click to clear</span>
+            <span className="flex items-center gap-1.5">
+              <kbd className="rounded-[2px] border border-white/18 bg-white/10 px-1.5 py-[3px] font-display text-[11px] font-bold uppercase leading-none tracking-[0.06em] text-[#f5f5f2]">
+                M
+              </kbd>
+              <kbd className="rounded-[2px] border border-white/18 bg-white/10 px-1.5 py-[3px] font-display text-[11px] font-bold uppercase leading-none tracking-[0.06em] text-[#f5f5f2]">
+                Esc
+              </kbd>
+              <span>Close</span>
+            </span>
+          </>
+        )}
       </div>
+      {touchUi && waypoint && (
+        <button
+          type="button"
+          onClick={() => setWaypoint(null)}
+          className="absolute left-5 top-[max(1.25rem,env(safe-area-inset-top))] z-10 cursor-pointer rounded-[2px] border border-white/12 bg-[#0c0e11]/85 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#f5f5f2] backdrop-blur-md"
+        >
+          Clear pin
+        </button>
+      )}
       <button
         type="button"
         onClick={onClose}
-        className="absolute right-5 top-5 z-10 cursor-pointer rounded-[2px] border border-white/12 bg-[#0c0e11]/85 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#f5f5f2] backdrop-blur-md transition-colors hover:border-white/22 hover:bg-[#171a20]"
+        className="absolute right-[max(1.25rem,env(safe-area-inset-right))] top-[max(1.25rem,env(safe-area-inset-top))] z-10 cursor-pointer rounded-[2px] border border-white/12 bg-[#0c0e11]/85 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#f5f5f2] backdrop-blur-md transition-colors hover:border-white/22 hover:bg-[#171a20]"
       >
         Close map
       </button>
