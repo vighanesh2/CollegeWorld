@@ -244,7 +244,7 @@ export function loadCampus(id: CampusId = "old-westbury", onProgress?: (p: numbe
   }
   const meta = CAMPUSES[id];
   const p = (async () => {
-    const res = await fetch(meta.url);
+    const res = await fetch(meta.url, { cache: "no-cache" });
     if (!res.ok || !res.body) throw new Error(`World data failed to load (${res.status})`);
     const total = Number(res.headers.get("content-length")) || 0;
     const reader = res.body.getReader();

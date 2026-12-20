@@ -7,6 +7,8 @@ export type TierConfig = {
   label: string;
   /** Maximum device pixel ratio cap (smoothly scaled via gl.setPixelRatio). */
   maxDpr: number;
+  /** Hard cap on drawing-buffer pixels so large or Retina windows stay cheap. */
+  maxPixels: number;
   /** Whether the directional sun/moon light casts real-time shadows. */
   shadows: boolean;
   /** Shadow map resolution (when shadows are enabled). */
@@ -26,37 +28,40 @@ export const TIER_CONFIG: Record<PerfTier, TierConfig> = {
     tier: "low",
     index: 0,
     label: "Low",
-    maxDpr: 0.75,
+    maxDpr: 0.6,
+    maxPixels: 650_000,
     shadows: false,
     shadowMapSize: 1024,
-    grassRatio: 0.28,
-    carDetailDist: 38,
-    treeDetailDist: 75,
+    grassRatio: 0.16,
+    carDetailDist: 32,
+    treeDetailDist: 60,
     lampLights: 1,
   },
   medium: {
     tier: "medium",
     index: 1,
     label: "Medium",
-    maxDpr: 1.0,
-    shadows: true,
+    maxDpr: 0.8,
+    maxPixels: 1_000_000,
+    shadows: false,
     shadowMapSize: 1024,
-    grassRatio: 0.62,
-    carDetailDist: 55,
-    treeDetailDist: 100,
-    lampLights: 2,
+    grassRatio: 0.32,
+    carDetailDist: 46,
+    treeDetailDist: 85,
+    lampLights: 1,
   },
   high: {
     tier: "high",
     index: 2,
     label: "High",
-    maxDpr: 1.75,
+    maxDpr: 1.0,
+    maxPixels: 1_500_000,
     shadows: true,
-    shadowMapSize: 2048,
-    grassRatio: 1.0,
-    carDetailDist: 75,
-    treeDetailDist: 125,
-    lampLights: 3,
+    shadowMapSize: 1024,
+    grassRatio: 0.5,
+    carDetailDist: 60,
+    treeDetailDist: 100,
+    lampLights: 2,
   },
 };
 
@@ -74,10 +79,9 @@ export function stepTierUp(tier: PerfTier): PerfTier {
 
 /** Pick a sensible initial tier in "auto" mode based on coarse hardware hints. */
 export function initialAutoTier(): PerfTier {
-  if (typeof navigator === "undefined") return "high";
+  if (typeof navigator === "undefined") return "medium";
   const cores = navigator.hardwareConcurrency ?? 8;
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-  if (cores <= 2 || mem <= 2) return "low";
-  if (cores <= 4 || mem <= 4) return "medium";
-  return "high";
+  if (cores <= 4 || mem <= 4) return "low";
+  return "medium";
 }

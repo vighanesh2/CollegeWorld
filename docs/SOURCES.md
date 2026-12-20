@@ -27,6 +27,7 @@ The NYIT campus map PDF was used only to identify buildings (see above). The in-
 | ["Bench_ Park - 4MB"](https://sketchfab.com/3d-models/bench--park-4mb-484c75845fb14ae4ba1ab42d18e3038b) | Mehdi Shahsavan | Street-side benches and the shuttle-stop bench (`models/bench-street.glb`) | Simplified to 4k triangles |
 | ["002_ Gym Equipments_ Bicycle With Basket"](https://sketchfab.com/3d-models/002--gym-equipments--bicycle-with-basket-a2f9800d6c7a427e8425806602b9b24b) | Average3DmodelEnjoyer | The rideable bicycle (`models/bike.glb`) | Simplified to 15k triangles |
 | ["Cartoon Sports Car"](https://sketchfab.com/3d-models/cartoon-sports-car-0fd87559642a41b7a7924876ad3e9399) | RCC Design | Parked car (`models/car-cartoon.glb`) | Ground plane removed |
+| ["Ford Crown Victoria New York Taxi Yellow Cab"](https://sketchfab.com/3d-models/ford-crown-victoria-new-york-taxi-yellow-cab-46fe8a3fd613484f8fee73a18840dcf6) | Nieve5677 | Manhattan moving yellow cabs (`models/car-taxi.glb`) | Interior, badges/logos, wood/gauge/radio parts removed; simplified to ~10k triangles |
 
 ### Other licences
 

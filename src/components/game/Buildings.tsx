@@ -18,8 +18,10 @@ import {
   isStyledEstate,
 } from "./buildings/EstatesAndSouth";
 import { Briic, Riland, Rockefeller, Serota } from "./buildings/MedicalQuad";
+import { ColumbusCircle } from "./buildings/ColumbusCircle";
 import { ManhattanCity } from "./buildings/ManhattanCity";
 import { ManhattanLandmarks } from "./buildings/ManhattanLandmarks";
+import { ManhattanStorefronts } from "./buildings/ManhattanStorefronts";
 
 const DARK_WINDOW = "#1f2a33";
 const WALL_TINTS = ["#ffffff", "#f3e4dc", "#e9ded6", "#fff3ea"];
@@ -190,6 +192,8 @@ export function Buildings({ campus, shadows = true }: { campus: Campus; shadows?
       <group>
         <ManhattanCity campus={campus} shadows={shadows} />
         <ManhattanLandmarks campus={campus} />
+        <ColumbusCircle campus={campus} shadows={shadows} />
+        <ManhattanStorefronts campus={campus} shadows={shadows} />
       </group>
     );
   }

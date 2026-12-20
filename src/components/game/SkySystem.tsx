@@ -18,6 +18,7 @@ const SKY_RADIUS = 2400;
 const BODY_DIST = 1900;
 const STAR_COUNT = 1600;
 const SHADOW_HALF = 110;
+const CITY_NIGHT_FILL = new THREE.Color("#c9a46a");
 const SHADOW_DIST = 220;
 
 // Pre-allocated scratch vectors for texel-snapping the directional shadow camera (zero per-frame allocs).
@@ -525,7 +526,9 @@ export function SkySystem({
     if (hemiRef.current) {
       hemiRef.current.color.copy(st.hemiSky);
       hemiRef.current.groundColor.copy(st.hemiGround);
-      hemiRef.current.intensity = st.hemiIntensity;
+      const urbanNight = useGame.getState().campusId === "manhattan" ? st.night : 0;
+      if (urbanNight > 0.02) hemiRef.current.groundColor.lerp(CITY_NIGHT_FILL, urbanNight * 0.42);
+      hemiRef.current.intensity = st.hemiIntensity + urbanNight * 0.72;
     }
 
     // Directional key light (sun by day, moon by night), texel-snapped in light space

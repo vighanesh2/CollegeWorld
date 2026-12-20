@@ -195,10 +195,11 @@ ${fog ? HORIZON_AND_FOG_GLSL : ""}
   float lookWall = 1.0 - abs( lookN.y );
   float lookNdl = dot( lookN, uSunDir );
   float lookDay = 1.0 - uNight;
-  // Faces turned away from the sun see open sky & sunlit ground: softer than cast shadows.
+  // Faces turned away from the sun (and cast-shadowed streets/plazas) receive luminous open-sky fill so shadows never crush black.
   float lookAway = smoothstep( 0.15, -0.25, lookNdl );
-  vec3 lookSkyFill = mix( uShadeMul, mix( uShadeMul, vec3( 0.82, 0.84, 0.90 ), 0.42 ), lookAway );
-  vec3 lookTargetIndirect = lookAlbedo * lookSkyFill * 0.52;
+  vec3 lookSkyFill = mix( uShadeMul, vec3( 0.78, 0.83, 0.92 ), 0.36 + 0.28 * lookAway );
+  float lookUpSky = ( 1.0 - lookWall ) * 0.22 * lookDay;
+  vec3 lookTargetIndirect = lookAlbedo * ( lookSkyFill * 0.92 + vec3( lookUpSky * 0.85, lookUpSky * 0.92, lookUpSky ) );
   ${bounceSnippet}
   reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, lookTargetIndirect, 0.72 * lookDay + 0.35 * uNight );
   reflectedLight.directDiffuse *= mix( vec3( 1.0 ), uSunTint, 0.55 * lookDay );

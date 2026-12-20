@@ -17,10 +17,13 @@ import {
 import { live, useGame } from "@/lib/store/game-store";
 import { AudioSystem } from "./AudioSystem";
 import { Buildings } from "./Buildings";
+import { CentralPark } from "./CentralPark";
 import { FarLawn } from "./FarLawn";
 import { Grass } from "./Grass";
 import { ManhattanProps } from "./ManhattanProps";
 import { Mansion } from "./Mansion";
+import { Mayfest } from "./Mayfest";
+import { Npcs } from "./Npcs";
 import { Stadium } from "./Stadium";
 import { Player } from "./Player";
 import { Vehicles } from "./Vehicles";
@@ -30,6 +33,17 @@ import { SkySystem } from "./SkySystem";
 import { Surfaces } from "./Surfaces";
 import { Terrain } from "./Terrain";
 import { Vegetation } from "./Vegetation";
+
+// @react-three/fiber 9 still constructs THREE.Clock on every Canvas mount.
+// Three r183+ logs a deprecation for that constructor; v10 removes Clock entirely.
+if (typeof window !== "undefined") {
+  const originalWarn = console.warn.bind(console);
+  console.warn = (...args: unknown[]) => {
+    const msg = typeof args[0] === "string" ? args[0] : "";
+    if (msg.startsWith("THREE.Clock: This module has been deprecated")) return;
+    originalWarn(...args);
+  };
+}
 
 const campusPromises = new Map<CampusId, Promise<Campus>>();
 
@@ -149,6 +163,9 @@ function World({ campusId, shadows }: { campusId: CampusId; shadows: boolean }) 
         {campus.theme === "suburban" && <Mansion campus={campus} shadows={shadows} />}
         {campus.theme === "suburban" && <Stadium campus={campus} shadows={shadows} />}
         {campus.theme === "urban" && <ManhattanProps campus={campus} shadows={shadows} />}
+        {campus.theme === "urban" && <CentralPark campus={campus} />}
+        <Npcs campus={campus} />
+        {campus.theme === "urban" && <Mayfest campus={campus} />}
         <Bounds campus={campus} />
         <Player campus={campus} />
         {/* Stream heavy optional GLB layers in separate Suspense boundaries so the user can enter
@@ -183,12 +200,15 @@ const STEP_DOWN_COOLDOWN_SEC = 12.0;
 const NOTICE_DURATION_MS = 3500;
 const CONTEXT_LOST_MSG = "Graphics context lost — reload to restore";
 
-const CANVAS_DPR: [number, number] = [0.5, 1.75];
-const CANVAS_GL = { antialias: true, powerPreference: "high-performance" as const };
+const CANVAS_DPR: [number, number] = [0.5, 1];
+const CANVAS_GL = { antialias: false, powerPreference: "high-performance" as const };
 const CANVAS_CAMERA = { fov: 60, near: 0.2, far: 4500, position: [0, 80, 0] as [number, number, number] };
 
-function targetPixelRatio(maxDpr: number): number {
-  return Math.min(window.devicePixelRatio || 1, maxDpr);
+function targetPixelRatio(cfg: TierConfig): number {
+  const raw = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
+  const px = Math.max(1, window.innerWidth) * Math.max(1, window.innerHeight) * raw * raw;
+  if (px <= cfg.maxPixels) return raw;
+  return Math.max(0.5, raw * Math.sqrt(cfg.maxPixels / px));
 }
 
 function syncLiveTier(cfg: TierConfig) {
@@ -199,8 +219,8 @@ function syncLiveTier(cfg: TierConfig) {
   live.lampLights = cfg.lampLights;
 }
 
-function applyPixelRatio(gl: THREE.WebGLRenderer, maxDpr: number): number {
-  const dpr = targetPixelRatio(maxDpr);
+function applyPixelRatio(gl: THREE.WebGLRenderer, cfg: TierConfig): number {
+  const dpr = targetPixelRatio(cfg);
   if (Math.abs(gl.getPixelRatio() - dpr) > 0.001) {
     gl.setPixelRatio(dpr);
   }
@@ -208,7 +228,7 @@ function applyPixelRatio(gl: THREE.WebGLRenderer, maxDpr: number): number {
 }
 
 function applyRendererTier(gl: THREE.WebGLRenderer, cfg: TierConfig): number {
-  const dpr = applyPixelRatio(gl, cfg.maxDpr);
+  const dpr = applyPixelRatio(gl, cfg);
   if (gl.shadowMap.enabled !== cfg.shadows) {
     gl.shadowMap.enabled = cfg.shadows;
     gl.shadowMap.needsUpdate = true;
@@ -259,7 +279,7 @@ function PerformanceManager({ activeTier }: { activeTier: PerfTier }) {
     const p = perfRef.current;
     const onResize = () => {
       const cfg = TIER_CONFIG[useGame.getState().activeTier];
-      setDpr(applyPixelRatio(gl, cfg.maxDpr));
+      setDpr(applyPixelRatio(gl, cfg));
     };
     window.addEventListener("resize", onResize);
     return () => {
@@ -284,7 +304,7 @@ function PerformanceManager({ activeTier }: { activeTier: PerfTier }) {
       syncLiveTier(cfg);
       applyRendererTier(gl, cfg);
     } else {
-      applyPixelRatio(gl, TIER_CONFIG[tier].maxDpr);
+      applyPixelRatio(gl, TIER_CONFIG[tier]);
     }
 
     if (p.lastQuality !== state.quality) {
@@ -326,7 +346,7 @@ function PerformanceManager({ activeTier }: { activeTier: PerfTier }) {
         msg = `Graphics lowered to ${TIER_CONFIG[next].label}`;
         p.cooldown = STEP_DOWN_COOLDOWN_SEC;
       }
-    } else if (p.ema > HIGH_FPS_THRESHOLD && tier !== "high") {
+    } else if (p.ema > HIGH_FPS_THRESHOLD && tier === "low") {
       p.highTime += dt;
       p.lowTime = 0;
       if (p.highTime >= HIGH_FPS_HOLD_SEC && p.cooldown <= 0) {
@@ -367,7 +387,7 @@ function PerformanceManager({ activeTier }: { activeTier: PerfTier }) {
 const GameCanvas = memo(function GameCanvas() {
   const campusId = useGame((s) => s.campusId);
   const activeTier = useGame((s) => s.activeTier);
-  const shadows = activeTier !== "low";
+  const shadows = TIER_CONFIG[activeTier].shadows;
   const shadowMapSize = TIER_CONFIG[activeTier].shadowMapSize;
   const wrap = useRef<HTMLDivElement>(null);
   const contextLostCleanupRef = useRef<(() => void) | null>(null);
@@ -385,13 +405,15 @@ const GameCanvas = memo(function GameCanvas() {
   return (
     <div ref={wrap} className="absolute inset-0" data-game-canvas>
       <Canvas
-        shadows="soft"
+        shadows="percentage"
         dpr={CANVAS_DPR}
         camera={CANVAS_CAMERA}
         gl={CANVAS_GL}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.05;
+          // Three r187 removed PCFSoftShadowMap; PCF is the supported soft-edge filter.
+          gl.shadowMap.type = THREE.PCFShadowMap;
           const cfg = TIER_CONFIG[useGame.getState().activeTier];
           syncLiveTier(cfg);
           applyRendererTier(gl, cfg);

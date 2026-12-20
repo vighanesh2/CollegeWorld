@@ -40,7 +40,8 @@ type BucketId =
   | "brownstone"
   | "travertine"
   | "concrete_mid"
-  | "brick_gray";
+  | "brick_gray"
+  | "charcoal_brick";
 
 type RoofBucketId = "roof_dark" | "roof_light";
 
@@ -55,11 +56,12 @@ const BUCKET_IDS: readonly BucketId[] = [
   "travertine",
   "concrete_mid",
   "brick_gray",
+  "charcoal_brick",
 ];
 
 type BucketSpec = {
   id: BucketId;
-  style: "curtain" | "masonry" | "fluted" | "ribbon";
+  style: "curtain" | "masonry" | "fluted" | "ribbon" | "charcoal_brick";
   /** World meters covered by 1 UV repeat horizontally and vertically. */
   tileW: number;
   tileH: number;
@@ -91,12 +93,13 @@ const BUCKET_SPECS: Record<BucketId, BucketSpec> = {
     roof: "roof_dark",
     waterTowerEligible: false,
     seed: 101,
-    base: [41, 61, 85],
-    accent: [29, 44, 63],
-    trim: [130, 146, 162],
-    glassTop: [62, 92, 124],
-    glassBot: [30, 48, 70],
-    mullion: [148, 162, 176],
+    // Sleek cool silver-blue-slate curtain wall (#4b6680) with crisp light-silver aluminum mullions (#98a8b8).
+    base: [75, 102, 128],
+    accent: [52, 72, 92],
+    trim: [144, 160, 176],
+    glassTop: [96, 124, 150],
+    glassBot: [48, 68, 88],
+    mullion: [152, 168, 184],
     litChance: 0.45,
   },
   glass_dark: {
@@ -145,9 +148,10 @@ const BUCKET_SPECS: Record<BucketId, BucketSpec> = {
     roof: "roof_light",
     waterTowerEligible: false,
     seed: 109,
-    base: [224, 217, 204],
-    accent: [196, 188, 174],
-    trim: [238, 233, 222],
+    // Rich warm Indiana limestone (#c2b69f) tuned so it stays photographic in direct sun.
+    base: [194, 182, 159],
+    accent: [164, 152, 132],
+    trim: [208, 198, 178],
     glassTop: [46, 54, 62],
     glassBot: [22, 26, 32],
     mullion: [44, 46, 48],
@@ -167,7 +171,7 @@ const BUCKET_SPECS: Record<BucketId, BucketSpec> = {
     seed: 113,
     base: [168, 86, 64],
     accent: [132, 64, 48],
-    trim: [216, 204, 184],
+    trim: [190, 178, 160],
     glassTop: [44, 52, 56],
     glassBot: [20, 24, 28],
     mullion: [34, 42, 38],
@@ -185,9 +189,9 @@ const BUCKET_SPECS: Record<BucketId, BucketSpec> = {
     roof: "roof_light",
     waterTowerEligible: true,
     seed: 127,
-    base: [203, 180, 147],
-    accent: [172, 148, 118],
-    trim: [228, 216, 194],
+    base: [178, 156, 126],
+    accent: [148, 126, 98],
+    trim: [198, 186, 166],
     glassTop: [48, 54, 60],
     glassBot: [22, 26, 30],
     mullion: [48, 46, 42],
@@ -225,9 +229,9 @@ const BUCKET_SPECS: Record<BucketId, BucketSpec> = {
     roof: "roof_light",
     waterTowerEligible: false,
     seed: 137,
-    base: [236, 230, 218],
-    accent: [208, 200, 186],
-    trim: [245, 241, 232],
+    base: [203, 196, 184],
+    accent: [176, 168, 154],
+    trim: [214, 208, 196],
     glassTop: [54, 60, 68],
     glassBot: [24, 28, 34],
     mullion: [62, 58, 52],
@@ -243,9 +247,9 @@ const BUCKET_SPECS: Record<BucketId, BucketSpec> = {
     roof: "roof_dark",
     waterTowerEligible: true,
     seed: 139,
-    base: [198, 191, 178],
-    accent: [166, 159, 148],
-    trim: [214, 208, 196],
+    base: [172, 166, 154],
+    accent: [142, 136, 126],
+    trim: [186, 180, 170],
     glassTop: [48, 58, 68],
     glassBot: [22, 28, 36],
     mullion: [128, 132, 136],
@@ -261,15 +265,35 @@ const BUCKET_SPECS: Record<BucketId, BucketSpec> = {
     roof: "roof_light",
     waterTowerEligible: false,
     seed: 149,
-    base: [178, 181, 184],
-    accent: [148, 151, 156],
-    trim: [204, 207, 210],
+    base: [156, 159, 162],
+    accent: [128, 131, 136],
+    trim: [178, 181, 184],
     glassTop: [46, 56, 66],
     glassBot: [20, 26, 34],
     mullion: [68, 72, 78],
     masonryKind: "brick",
     litChance: 0.37,
     pairedWindow: false,
+  },
+  charcoal_brick: {
+    id: "charcoal_brick",
+    style: "charcoal_brick",
+    tileW: 12,
+    tileH: 13.6,
+    isGlass: false,
+    metalness: 0.06,
+    roof: "roof_dark",
+    waterTowerEligible: false,
+    seed: 157,
+    // Modern warm wire-cut charcoal Norman brick (#464340), dark glass (#1f2832), bronze/pewter spandrels.
+    base: [70, 67, 64],
+    accent: [50, 47, 45],
+    trim: [88, 79, 69],
+    glassTop: [36, 46, 58],
+    glassBot: [22, 29, 37],
+    mullion: [54, 49, 44],
+    masonryKind: "brick",
+    litChance: 0.42,
   },
 };
 
@@ -866,6 +890,148 @@ function paintRibbonConcrete(
   }
 }
 
+function paintCharcoalBrick(
+  spec: BucketSpec,
+  ctx: CanvasRenderingContext2D,
+  ectx: CanvasRenderingContext2D,
+  rctx: CanvasRenderingContext2D,
+  s: number,
+) {
+  const rand = mulberry32(spec.seed);
+  // Elongated warm wire-cut charcoal Norman brick with subtle recessed mortar
+  ctx.fillStyle = rgb(spec.accent, -14);
+  ctx.fillRect(0, 0, s, s);
+  rctx.fillStyle = "rgb(238,238,238)";
+  rctx.fillRect(0, 0, s, s);
+  ectx.fillStyle = "#000000";
+  ectx.fillRect(0, 0, s, s);
+
+  const brickRows = 72;
+  const brickCols = 12;
+  const brH = s / brickRows;
+  const brW = s / brickCols;
+  for (let r = 0; r < brickRows; r++) {
+    const off = r % 2 ? brW * 0.5 : 0;
+    const rowShift = (rand() - 0.5) * 5;
+    for (let c = -1; c <= brickCols; c++) {
+      const d = rowShift + (rand() - 0.5) * 16;
+      const warm = (rand() - 0.5) * 4;
+      const rr = clampByte(spec.base[0] + d + warm);
+      const gg = clampByte(spec.base[1] + d);
+      const bb = clampByte(spec.base[2] + d - warm * 0.6);
+      const x = c * brW + off + 0.7;
+      const y = r * brH + 0.7;
+      const w = brW - 1.4;
+      const h = brH - 1.4;
+      ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+      ctx.fillRect(x, y, w, h);
+      if (rand() < 0.14) {
+        ctx.fillStyle = rand() < 0.5 ? "rgba(255,244,232,0.05)" : "rgba(12,10,9,0.1)";
+        ctx.fillRect(x, y, w, h * 0.35);
+      }
+    }
+  }
+  // Subtle wire-cut surface texture grain
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = rand() < 0.5 ? "rgba(255,245,235,0.035)" : "rgba(10,10,10,0.07)";
+    ctx.fillRect(rand() * s, rand() * s, 2.5, 1);
+  }
+
+  const cols = 4;
+  const rows = 4;
+  const bw = s / cols;
+  const fh = s / rows;
+  const spandrelH = fh * 0.16;
+  const sillH = 4;
+  const winW = bw * 0.68;
+  const winH = fh - spandrelH - sillH;
+
+  for (let r = 0; r < rows; r++) {
+    const fy = r * fh;
+    const floorBias = rand() < 0.4 ? 0.14 : -0.1;
+    for (let c = 0; c < cols; c++) {
+      const bx = c * bw;
+      const wx = bx + (bw - winW) * 0.5;
+      const wy = fy + spandrelH;
+
+      // Warm bronze / dark-pewter metal spandrel band recessed between proud charcoal brick piers
+      const spGrad = ctx.createLinearGradient(0, fy, 0, fy + spandrelH);
+      spGrad.addColorStop(0, rgb(spec.trim, 10));
+      spGrad.addColorStop(0.5, rgb(spec.trim, -2));
+      spGrad.addColorStop(1, rgb(spec.trim, -14));
+      ctx.fillStyle = spGrad;
+      ctx.fillRect(wx - 1.5, fy, winW + 3, spandrelH);
+      ctx.fillStyle = "rgba(255,236,214,0.14)";
+      ctx.fillRect(wx - 1.5, fy + 0.5, winW + 3, 1.5);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(wx - 1.5, fy + spandrelH - 2, winW + 3, 2);
+      rctx.fillStyle = "rgb(112,112,112)";
+      rctx.fillRect(wx - 1.5, fy, winW + 3, spandrelH);
+
+      // Deep masonry reveal shadow
+      ctx.fillStyle = "rgba(8,8,10,0.74)";
+      ctx.fillRect(wx - 1, wy, winW + 2, winH);
+
+      // Slim dark-bronze perimeter frame
+      ctx.fillStyle = rgb(spec.mullion);
+      ctx.fillRect(wx + 1.5, wy + 1.5, winW - 3, winH - 2.5);
+      rctx.fillStyle = "rgb(120,120,120)";
+      rctx.fillRect(wx + 1.5, wy + 1.5, winW - 3, winH - 2.5);
+
+      // Tall sleek floor-to-ceiling dark glass (#1f2832 center)
+      const gx = wx + 3.5;
+      const gy = wy + 3;
+      const gw = winW - 7;
+      const gh = winH - 4.5;
+      const shift = (rand() - 0.5) * 10;
+      const gGrad = ctx.createLinearGradient(0, gy, 0, gy + gh);
+      gGrad.addColorStop(0, rgb(spec.glassTop, shift));
+      gGrad.addColorStop(0.5, rgb([31, 40, 50], shift * 0.6));
+      gGrad.addColorStop(1, rgb(spec.glassBot, shift * 0.5));
+      ctx.fillStyle = gGrad;
+      ctx.fillRect(gx, gy, gw, gh);
+
+      // Subtle upper interior roller shade
+      const shade = rand() < 0.36 ? 0.14 + rand() * 0.3 : 0;
+      if (shade > 0) {
+        ctx.fillStyle = "rgba(186,182,174,0.14)";
+        ctx.fillRect(gx, gy, gw, gh * shade);
+      }
+
+      // Glossy vision glass roughness
+      const rv = clampByte(38 + rand() * 14);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(gx, gy, gw, gh);
+
+      // Warm night window glow
+      const lit = rand() < Math.max(0.12, Math.min(0.8, spec.litChance + floorBias));
+      if (lit) {
+        const col = WARM_LIGHTS[Math.floor(rand() * WARM_LIGHTS.length)];
+        const bright = 0.72 + rand() * 0.26;
+        drawLitPane(ectx, gx + 1, gy + 1, gw - 2, gh - 2, col, bright, shade * 0.72, false);
+      }
+
+      // Slender dark-bronze vertical center mullion and upper transom
+      const midX = gx + gw * 0.5 - 1.25;
+      const transY = gy + gh * 0.28 - 1;
+      ctx.fillStyle = rgb(spec.mullion, 6);
+      ectx.fillStyle = "#000000";
+      ctx.fillRect(midX, gy, 2.5, gh);
+      ectx.fillRect(midX, gy, 2.5, gh);
+      ctx.fillRect(gx, transY, gw, 2.2);
+      ectx.fillRect(gx, transY, gw, 2.2);
+
+      // Sleek bronze/pewter sill cap
+      ctx.fillStyle = rgb(spec.trim, 6);
+      ctx.fillRect(wx - 1.5, wy + winH, winW + 3, sillH);
+      ctx.fillStyle = "rgba(255,236,214,0.16)";
+      ctx.fillRect(wx - 1.5, wy + winH, winW + 3, 1);
+      rctx.fillStyle = "rgb(116,116,116)";
+      rctx.fillRect(wx - 1.5, wy + winH, winW + 3, sillH);
+    }
+  }
+}
+
 function createFacadeTextures(spec: BucketSpec) {
   const size = 512;
   const [albedoC, ctx] = makeCanvas(size);
@@ -875,6 +1041,7 @@ function createFacadeTextures(spec: BucketSpec) {
   if (spec.style === "curtain") paintCurtainWall(spec, ctx, ectx, rctx, size);
   else if (spec.style === "fluted") paintFlutedTravertine(spec, ctx, ectx, rctx, size);
   else if (spec.style === "ribbon") paintRibbonConcrete(spec, ctx, ectx, rctx, size);
+  else if (spec.style === "charcoal_brick") paintCharcoalBrick(spec, ctx, ectx, rctx, size);
   else paintMasonryPunched(spec, ctx, ectx, rctx, size);
 
   return {
@@ -1052,8 +1219,28 @@ function pickWeighted(r: number, items: readonly [BucketId, number][]): BucketId
   return items[items.length - 1][0];
 }
 
+const CHARCOAL_BRICK_IDS = new Set([
+  "osm-way-265344255", // Anagram Columbus Circle
+  "osm-way-1168164622", // Anagram Columbus Circle tower part
+  "osm-way-265152155", // 6 Columbus
+]);
+
+const BRICK_BUFF_IDS = new Set([
+  "osm-way-265344257", // The Shefa School
+  "osm-way-287515944", // 27 Columbus Ave / Alan's Marketplace
+  "osm-way-287515942",
+  "osm-way-287515943",
+]);
+
+/** Tiny OSM fragment extruded into a stray brick shaft beside 1 Central Park West. */
+const OMIT_BUILDING_IDS = new Set(["osm-way-1113528027"]);
+
 function pickBucket(b: BuildingData): BucketId {
   const minH = b.minHeight ?? 0;
+  const name = b.name ?? "";
+  if (CHARCOAL_BRICK_IDS.has(b.id) || /anagram|6 columbus/i.test(name)) return "charcoal_brick";
+  if (b.id === "osm-way-265354535" || /allegro/i.test(name)) return "brick_red";
+  if (BRICK_BUFF_IDS.has(b.id) || /shefa/i.test(name)) return "brick_buff";
   if (b.kind === "nyc_deutsche_bank") return "glass_blue";
   if (b.kind === "nyc_15cpw" || b.kind === "nyc_220cps") return "limestone";
   if (b.kind === "nyc_hearst") return minH > 20 ? "glass_silver" : "limestone";
@@ -1305,20 +1492,19 @@ function bakeCity(campus: Campus): BakedCity {
   const colliders: StaticShape[] = [];
 
   for (const b of campus.buildings) {
+    if (OMIT_BUILDING_IDS.has(b.id)) continue;
     const h = b.top - b.base;
     if (h <= 0.05 || !b.pts || b.pts.length < 3) continue;
     const minH = b.minHeight ?? 0;
-    const o = b.obb;
-    if (minH < 3.0 && o.length >= 2 && o.width >= 2) {
+    // Footprint walls, not the oriented box: many Manhattan lots are angled or
+    // concave, and the OBB spilled across the roadway and blocked walking,
+    // cycling, and driving.
+    if (minH < 3.0 && b.pts.length >= 3) {
       colliders.push({
-        type: "box",
-        x: o.x,
-        y: (b.base + b.top) * 0.5,
-        z: o.z,
-        hx: o.length * 0.5,
-        hy: h * 0.5,
-        hz: o.width * 0.5,
-        rotY: -o.angle,
+        type: "prism",
+        pts: b.pts,
+        y0: b.base - 1.4,
+        y1: Math.max(b.top, b.base + 2.6),
       });
     }
     if (MANHATTAN_CUSTOM_KINDS.has(b.kind)) continue;

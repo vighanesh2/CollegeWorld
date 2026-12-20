@@ -136,6 +136,7 @@ export function PauseMenu({
                 Character: &ldquo;Aesthetic boy.&rdquo; by leusPlay. Trees: &ldquo;Gravel Rally tree pack&rdquo; by deni_spa.
                 Bicycle: &ldquo;002_ Gym Equipments_ Bicycle With Basket&rdquo; by Average3DmodelEnjoyer.
                 Benches by Jamie McFarlane &amp; Mehdi Shahsavan; &ldquo;Cartoon Sports Car&rdquo; by RCC Design;
+                &ldquo;Ford Crown Victoria New York Taxi Yellow Cab&rdquo; by Nieve5677;
                 &ldquo;Grass&rdquo; by MauroGonzalezA (CC-BY-4.0). &ldquo;Ford Ranger 2019&rdquo; by TSB3DMODELS (CC-BY-NC-4.0).
                 Generic Car by assetfactory; SLK 55 AMG, Crafter &amp; Jetta GLI by geyges (Sketchfab Standard).
               </p>

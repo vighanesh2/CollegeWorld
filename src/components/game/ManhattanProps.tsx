@@ -1,13 +1,95 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
+import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { pointInPolygon, type Campus, type RoadData, type XZ } from "@/lib/game/campus-data";
 import { applyLookToMaterial } from "@/lib/game/look-uniforms";
+import { flattenModel, tameMaterials, type FlatModel } from "@/lib/game/model-utils";
 import { StaticShapes, type StaticShape } from "@/lib/game/static-colliders";
 import { rideHeight } from "@/lib/game/surface-height";
 import { live } from "@/lib/store/game-store";
+import { inMayfestStreet } from "./Mayfest";
+
+const TAXI_URL = "/models/car-taxi.glb";
+const TAXI_LENGTH = 5.38; // Ford Crown Victoria length (m)
+const taxiModelCache = new WeakMap<THREE.Object3D, FlatModel>();
+
+function useCrownVicTaxi(): FlatModel {
+  const { scene } = useGLTF(TAXI_URL);
+  return useMemo(() => {
+    let f = taxiModelCache.get(scene);
+    if (!f) {
+      f = flattenModel(scene, { longAxis: "z", length: TAXI_LENGTH });
+      tameMaterials(f.parts);
+      // Taillights sit on +Z in the source GLTF, so rotate 180° around Y to point nose along +Z.
+      for (const p of f.parts) p.geometry.rotateY(Math.PI);
+      taxiModelCache.set(scene, f);
+    }
+    return f;
+  }, [scene]);
+}
+
+function CrownVicTaxis({
+  count,
+  matricesRef,
+  loadedRef,
+  shadows,
+}: {
+  count: number;
+  matricesRef: MutableRefObject<THREE.Matrix4[]>;
+  loadedRef: MutableRefObject<boolean>;
+  shadows: boolean;
+}) {
+  const model = useCrownVicTaxi();
+  const partRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+
+  useLayoutEffect(() => {
+    loadedRef.current = true;
+    for (const mesh of partRefs.current) {
+      if (!mesh) continue;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (let i = 0; i < count; i++) {
+        mesh.setMatrixAt(i, matricesRef.current[i] ?? _mZero);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    return () => {
+      loadedRef.current = false;
+    };
+  }, [count, loadedRef, matricesRef, model]);
+
+  useFrame(() => {
+    const mats = matricesRef.current;
+    for (let p = 0; p < partRefs.current.length; p++) {
+      const mesh = partRefs.current[p];
+      if (!mesh) continue;
+      for (let i = 0; i < count; i++) {
+        mesh.setMatrixAt(i, mats[i] ?? _mZero);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  });
+
+  if (count === 0) return null;
+  return (
+    <>
+      {model.parts.map((part, idx) => (
+        <instancedMesh
+          key={idx}
+          ref={(el) => {
+            partRefs.current[idx] = el;
+          }}
+          args={[part.geometry, part.material, count]}
+          castShadow={shadows && !part.material.transparent}
+          receiveShadow
+          frustumCulled={false}
+        />
+      ))}
+    </>
+  );
+}
 
 /* ---------- Constants ---------- */
 
@@ -16,13 +98,17 @@ const SIGNAL_GREEN_END = 5.0;
 const SIGNAL_AMBER_END = 6.5;
 
 const MAX_LAMPS = 280;
-const LAMP_SPACING = 32;
-const LAMP_MIN_GAP = 16;
+const LAMP_SPACING = 26;
+const LAMP_MIN_GAP = 14;
+const LAMP_MIN_ROAD_W = 5.4;
+const LAMP_HEAD_X = 1.88;
+const LAMP_HEAD_Y = 7.92;
+const LAMP_POOL = 4;
 const MAX_HYDRANTS = 120;
 const MAX_BINS = 90;
 const MONUMENT_CLEAR_R = 28;
 
-const VEHICLE_COUNT = 26;
+const VEHICLE_COUNT = 38;
 const MIN_TRAFFIC_ROAD_W = 9.0;
 const MIN_TRAFFIC_ROAD_LEN = 60;
 const ICONIC_CORRIDORS = /broadway|central park|59th|58th|57th|55th|columbus|8th avenue|7th avenue|amsterdam/i;
@@ -231,6 +317,7 @@ function buildBlockedTest(campus: Campus, cell = 32) {
   };
 
   for (const b of campus.buildings) {
+    if (b.id === "osm-way-1113528027") continue;
     if (b.minHeight && b.minHeight > 3.5) continue;
     addPoly(b.pts);
   }
@@ -640,14 +727,16 @@ function buildTrafficRoutes(campus: Campus): { routes: TrafficRoute[]; vehicles:
     const totalPerRoute = Math.ceil((VEHICLE_COUNT - routeIdx) / routes.length);
     const s = ((slot + 0.18 + rSeed * 0.55) / totalPerRoute) * route.totalLen;
 
-    // Deterministic ~60% yellow cab (16), ~25% dark sedan (6), ~15% silver/white (4)
+    // Deterministic ~60% yellow cab, ~25% dark sedan, ~15% silver/white
     const colorSlot = (i * 7 + 3) % VEHICLE_COUNT;
+    const cabCut = Math.round(VEHICLE_COUNT * 0.6);
+    const darkCut = cabCut + Math.round(VEHICLE_COUNT * 0.25);
     let isCab = false;
     let color: THREE.Color;
-    if (colorSlot < 16) {
+    if (colorSlot < cabCut) {
       isCab = true;
       color = cabYellow;
-    } else if (colorSlot < 22) {
+    } else if (colorSlot < darkCut) {
       color = darkSedans[Math.floor(hash1(i * 11.1) * darkSedans.length)];
     } else {
       color = lightSedans[Math.floor(hash1(i * 29.4) * lightSedans.length)];
@@ -687,6 +776,9 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
     const subway = buildSubwayGeometries();
     const signal = buildSignalGeometries();
     const lamp = buildCobraLampGeometries();
+    const lampPoolGeom = new THREE.CircleGeometry(9.2, 20);
+    lampPoolGeom.rotateX(-Math.PI / 2);
+    lampPoolGeom.translate(0, 0.07, 0);
     const furniture = buildStreetFurnitureGeometries();
     const vehicle = buildVehicleGeometries();
 
@@ -731,6 +823,14 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
         roughness: 0.28,
         metalness: 0.1,
       }),
+      lampPool: new THREE.MeshBasicMaterial({
+        color: "#ffd089",
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+      }),
 
       hydrantBody: makeStd({ color: "#202327", roughness: 0.72, metalness: 0.35 }, { bounce: 0.1 }),
       hydrantCap: makeStd({ color: "#d4d8dc", roughness: 0.22, metalness: 0.85 }, { bounce: 0.15 }),
@@ -765,12 +865,13 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
       ...Object.values(subway),
       ...Object.values(signal),
       ...Object.values(lamp),
+      lampPoolGeom,
       ...Object.values(furniture),
       ...Object.values(vehicle),
     ];
     const allMats: THREE.Material[] = Object.values(mats);
 
-    return { subway, signal, lamp, furniture, vehicle, mats, allGeoms, allMats };
+    return { subway, signal, lamp, lampPoolGeom, furniture, vehicle, mats, allGeoms, allMats };
   }, []);
 
   useEffect(() => {
@@ -809,12 +910,58 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
     }
 
     // B. NYC Traffic Signals (split by phase 0 / phase 1)
+    // OSM signal nodes sit on the roadway, often at the intersection center. Park each pole
+    // on the nearest curb that is clear of every nearby road and not inside a building.
     const signalAll: THREE.Matrix4[] = [];
     const signalP0: THREE.Matrix4[] = [];
     const signalP1: THREE.Matrix4[] = [];
+    const curbClear = (x: number, z: number) => {
+      const hit = nearestRoad(x, z);
+      return !!hit && hit.distEdge >= 1.05 && !inBlocked(x, z);
+    };
     for (const [rx, rz, phase] of campus.props?.signals ?? []) {
       let x = rx;
       let z = rz;
+      if (!curbClear(x, z)) {
+        let placed = false;
+        let fallback: [number, number] | null = null;
+        for (let r = 1.2; r <= 24 && !placed; r += 0.55) {
+          let bestFree = Infinity;
+          let bestAny = Infinity;
+          let fx = x;
+          let fz = z;
+          let ax = x;
+          let az = z;
+          for (let i = 0; i < 32; i++) {
+            const a = (i / 32) * Math.PI * 2;
+            const cx = rx + Math.cos(a) * r;
+            const cz = rz + Math.sin(a) * r;
+            if (!curbClear(cx, cz)) continue;
+            const d = Math.hypot(cx - rx, cz - rz);
+            if (d < bestAny) {
+              bestAny = d;
+              ax = cx;
+              az = cz;
+            }
+            if (occupied.hasNear(cx, cz, 2.6)) continue;
+            if (d < bestFree) {
+              bestFree = d;
+              fx = cx;
+              fz = cz;
+            }
+          }
+          if (!fallback && bestAny < Infinity) fallback = [ax, az];
+          if (bestFree < Infinity) {
+            x = fx;
+            z = fz;
+            placed = true;
+          }
+        }
+        if (!placed && fallback) {
+          x = fallback[0];
+          z = fallback[1];
+        }
+      }
       const road = nearestRoad(x, z);
       let armX = 1;
       let armZ = 0;
@@ -822,16 +969,6 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
         // Point mast arm back inward over the roadway
         armX = -road.outX;
         armZ = -road.outZ;
-        // Nudge slightly onto the curb if the OSM signal node sits on the asphalt
-        if (road.distEdge < 0.35) {
-          const push = 0.65 - road.distEdge;
-          const cx = x + road.outX * push;
-          const cz = z + road.outZ * push;
-          if (!inBlocked(cx, cz)) {
-            x = cx;
-            z = cz;
-          }
-        }
       }
       const y = campus.heightAt(x, z);
       const ry = rotXTo(armX, armZ);
@@ -843,12 +980,13 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
       occupied.add(x, z);
     }
 
-    // C. NYC Cobra-Head Street Lamps along wide roads (w >= 8.5)
+    // C. NYC Cobra-Head Street Lamps along drivable streets, including narrower side streets
     const lampMats: THREE.Matrix4[] = [];
+    const lampHeads: number[] = [];
     const lampGrid = new PointGrid(LAMP_MIN_GAP);
-    // Prioritize wider avenues and roads nearer the campus center so the 280 cap covers the best streets
+    // Prioritize wider avenues and roads nearer the campus center so the cap covers the streets people use
     const lampRoads = campus.roads
-      .filter((r) => r.kind === "road" && r.w >= 8.5 && r.pts.length >= 2)
+      .filter((r) => r.kind === "road" && r.w >= LAMP_MIN_ROAD_W && r.pts.length >= 2)
       .slice()
       .sort((a, b) => {
         const am = a.pts[a.pts.length >> 1];
@@ -887,7 +1025,14 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
             // Cantilever arm points inward over the roadway
             const ry = rotXTo(-outX, -outZ);
             q.setFromAxisAngle(_up, ry);
-            lampMats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, one));
+            const mat = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, one);
+            lampMats.push(mat);
+            const e = mat.elements;
+            lampHeads.push(
+              e[12] + e[0] * LAMP_HEAD_X + e[4] * LAMP_HEAD_Y,
+              e[13] + e[1] * LAMP_HEAD_X + e[5] * LAMP_HEAD_Y,
+              e[14] + e[2] * LAMP_HEAD_X + e[6] * LAMP_HEAD_Y,
+            );
             lampGrid.add(x, z);
             occupied.add(x, z);
             break;
@@ -972,6 +1117,7 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
       signalP0,
       signalP1,
       lampMats,
+      lampHeads: new Float32Array(lampHeads),
       hydrantMats,
       binMats,
       traffic,
@@ -996,6 +1142,10 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
 
   const lampPoleRef = useRef<THREE.InstancedMesh>(null);
   const lampLensRef = useRef<THREE.InstancedMesh>(null);
+  const lampPoolRef = useRef<THREE.InstancedMesh>(null);
+  const lampLightRefs = useRef<(THREE.PointLight | null)[]>([]);
+  const nearestLampIdx = useRef(new Int32Array(LAMP_POOL).fill(-1));
+  const nearestLampDist = useRef(new Float32Array(LAMP_POOL).fill(Infinity));
 
   const hydBodyRef = useRef<THREE.InstancedMesh>(null);
   const hydCapRef = useRef<THREE.InstancedMesh>(null);
@@ -1013,6 +1163,8 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
   // Mutable refs for per-frame updates (kept out of useMemo bindings for React Compiler)
   const matsRef = useRef<typeof assets.mats | null>(null);
   const vehiclesRef = useRef<TrafficVehicle[]>([]);
+  const taxiMatricesRef = useRef<THREE.Matrix4[]>([]);
+  const taxiLoadedRef = useRef(false);
   const sampleRef = useRef({ x: 0, z: 0, ux: 0, uz: 1 });
 
   useLayoutEffect(() => {
@@ -1034,6 +1186,7 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
 
     fillInstances(lampPoleRef.current, placed.lampMats);
     fillInstances(lampLensRef.current, placed.lampMats);
+    fillInstances(lampPoolRef.current, placed.lampMats);
 
     fillInstances(hydBodyRef.current, placed.hydrantMats);
     fillInstances(hydCapRef.current, placed.hydrantMats);
@@ -1043,6 +1196,8 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
     // Initialize vehicle state and per-instance colors
     const clones = placed.traffic.vehicles.map((v) => ({ ...v }));
     vehiclesRef.current = clones;
+    const cabTotal = clones.reduce((n, v) => n + (v.isCab ? 1 : 0), 0);
+    taxiMatricesRef.current = Array.from({ length: cabTotal }, () => _mZero.clone());
 
     const bodyMesh = carBodyRef.current;
     if (bodyMesh && clones.length > 0) {
@@ -1064,7 +1219,7 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
   }, [assets, placed]);
 
   // 3. Per-frame animation: traffic signals, dusk/night glows, and moving cabs
-  useFrame(({ clock }, rawDt) => {
+  useFrame(({ clock, camera }, rawDt) => {
     const mats = matsRef.current;
     if (!mats) return;
     const dt = Math.min(Math.max(rawDt, 0), 0.05);
@@ -1073,7 +1228,51 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
 
     // Dusk/night glow updates
     mats.subwayGlobe.emissiveIntensity = 0.25 + nf * 2.85;
-    mats.lampLens.emissiveIntensity = nf * 3.0;
+    mats.lampLens.emissiveIntensity = nf * 4.4;
+    mats.lampPool.opacity = nf * 0.7;
+
+    const heads = placed.lampHeads;
+    const activeLights = Math.max(0, Math.min(LAMP_POOL, 1 + live.lampLights));
+    const nearestIdx = nearestLampIdx.current;
+    const nearestDist = nearestLampDist.current;
+    if (nf < 0.04 || activeLights === 0 || heads.length === 0) {
+      for (let k = 0; k < LAMP_POOL; k++) {
+        const light = lampLightRefs.current[k];
+        if (light) light.intensity = 0;
+      }
+    } else {
+      nearestIdx.fill(-1);
+      nearestDist.fill(Infinity);
+      const cx = camera.position.x;
+      const cz = camera.position.z;
+      const n = heads.length / 3;
+      for (let i = 0; i < n; i++) {
+        const dx = heads[i * 3] - cx;
+        const dz = heads[i * 3 + 2] - cz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= nearestDist[LAMP_POOL - 1]) continue;
+        let slot = LAMP_POOL - 1;
+        while (slot > 0 && d2 < nearestDist[slot - 1]) {
+          nearestDist[slot] = nearestDist[slot - 1];
+          nearestIdx[slot] = nearestIdx[slot - 1];
+          slot--;
+        }
+        nearestDist[slot] = d2;
+        nearestIdx[slot] = i;
+      }
+      for (let k = 0; k < LAMP_POOL; k++) {
+        const light = lampLightRefs.current[k];
+        if (!light) continue;
+        const idx = nearestIdx[k];
+        if (k >= activeLights || idx < 0) {
+          light.intensity = 0;
+          continue;
+        }
+        light.position.set(heads[idx * 3], heads[idx * 3 + 1], heads[idx * 3 + 2]);
+        const fade = Math.max(0, 1 - Math.sqrt(nearestDist[k]) / 78);
+        light.intensity = nf * fade * 150;
+      }
+    }
 
     const lightsOn = nf > 0.1 ? smoothstep(0.1, 0.45, nf) : 0;
     mats.headlight.emissiveIntensity = 0.1 + lightsOn * 3.1;
@@ -1136,6 +1335,10 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
     const px = live.x;
     const pz = live.z;
     const sample = sampleRef.current;
+
+    const taxiMats = taxiMatricesRef.current;
+    const useCrownVic = taxiLoadedRef.current;
+    let cabIdx = 0;
 
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
@@ -1210,17 +1413,22 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
       const ry = Math.atan2(fx, fz);
       // Soft scale-in/out over the first/last 2.2 m so polyline wraps feel seamless
       const edgeDist = Math.min(v.s, route.totalLen - v.s);
-      const scale = edgeDist < 2.2 ? Math.max(0.001, edgeDist / 2.2) : 1;
+      const scale = inMayfestStreet(vx, vz) ? 0.001 : edgeDist < 2.2 ? Math.max(0.001, edgeDist / 2.2) : 1;
 
       _q.setFromAxisAngle(_up, ry);
       _m.compose(_pos.set(vx, vy, vz), _q, _scl.set(scale, scale, scale));
 
-      bodyMesh.setMatrixAt(i, _m);
-      cabinMesh.setMatrixAt(i, _m);
-      wheelMesh.setMatrixAt(i, _m);
-      headMesh.setMatrixAt(i, _m);
-      tailMesh.setMatrixAt(i, _m);
-      medMesh.setMatrixAt(i, v.isCab ? _m : _mZero);
+      if (v.isCab) {
+        if (cabIdx < taxiMats.length) taxiMats[cabIdx].copy(_m);
+        cabIdx++;
+      }
+      const boxM = v.isCab && useCrownVic ? _mZero : _m;
+      bodyMesh.setMatrixAt(i, boxM);
+      cabinMesh.setMatrixAt(i, boxM);
+      wheelMesh.setMatrixAt(i, boxM);
+      headMesh.setMatrixAt(i, boxM);
+      tailMesh.setMatrixAt(i, boxM);
+      medMesh.setMatrixAt(i, v.isCab && !useCrownVic ? _m : _mZero);
     }
 
     bodyMesh.instanceMatrix.needsUpdate = true;
@@ -1239,6 +1447,7 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
   const hydN = placed.hydrantMats.length;
   const binN = placed.binMats.length;
   const carN = placed.traffic.vehicles.length;
+  const cabN = placed.traffic.vehicles.reduce((n, v) => n + (v.isCab ? 1 : 0), 0);
 
   return (
     <group>
@@ -1283,6 +1492,24 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
         <>
           <instancedMesh ref={lampPoleRef} args={[assets.lamp.pole, assets.mats.lampPole, lampN]} castShadow={shadows} />
           <instancedMesh ref={lampLensRef} args={[assets.lamp.lens, assets.mats.lampLens, lampN]} />
+          <instancedMesh
+            ref={lampPoolRef}
+            args={[assets.lampPoolGeom, assets.mats.lampPool, lampN]}
+            frustumCulled={false}
+            renderOrder={2}
+          />
+          {Array.from({ length: LAMP_POOL }, (_, k) => (
+            <pointLight
+              key={k}
+              ref={(el) => {
+                lampLightRefs.current[k] = el;
+              }}
+              color="#ffd7a0"
+              intensity={0}
+              distance={48}
+              decay={2}
+            />
+          ))}
         </>
       )}
 
@@ -1317,6 +1544,16 @@ function ManhattanPropsInner({ campus, shadows }: { campus: Campus; shadows: boo
           <instancedMesh ref={carHeadRef} args={[assets.vehicle.headlights, assets.mats.headlight, carN]} frustumCulled={false} />
           <instancedMesh ref={carTailRef} args={[assets.vehicle.taillights, assets.mats.taillight, carN]} frustumCulled={false} />
           <instancedMesh ref={carMedRef} args={[assets.vehicle.medallion, assets.mats.medallion, carN]} frustumCulled={false} />
+          {cabN > 0 && (
+            <Suspense fallback={null}>
+              <CrownVicTaxis
+                count={cabN}
+                matricesRef={taxiMatricesRef}
+                loadedRef={taxiLoadedRef}
+                shadows={shadows}
+              />
+            </Suspense>
+          )}
         </>
       )}
     </group>

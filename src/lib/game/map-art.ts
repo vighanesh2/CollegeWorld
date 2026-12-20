@@ -120,6 +120,7 @@ export function mapArt(campus: Campus): MapArt {
   for (const b of campus.buildings) {
     if (b.pts.length < 3) continue;
     if (isUrban && b.isPart && (b.minHeight ?? 0) > 5) continue;
+    if (b.id === "osm-way-1113528027") continue;
     const pts = b.pts as [number, number][];
     const lm = campus.landmarks.find((l) => pointInPolygon(l.at[0], l.at[1], pts));
     const style = lm ? LANDMARK_STYLE[lm.id] : undefined;

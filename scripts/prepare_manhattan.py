@@ -360,7 +360,7 @@ print(f"Origin {ORIGIN}  bounds {bounds}  DEM {dem.min():.1f}-{dem.max():.1f}m",
 BUILDING_OVERRIDES = {
     265344253: ("nyit_guiliano", 45.6, "Edward Guiliano Global Center (1855 Broadway)", True),
     265344252: ("nyit_sab", 7.8, "Student Activities Building (1849 Broadway)", True),
-    265344256: ("nyit_tech", 46.8, "New Technology Building (16 W 61st St)", True),
+    265344256: ("nyit_tech", 46.8, "16W", True),
     265344259: ("nyit_33w60", 44.5, "NYIT 33 West 60th Street", True),
     265344254: ("nyit_beaumont", 91.0, "26–30 West 61st Street (The Beaumont)", True),
     265354537: ("nyit_auditorium", 52.1, "NYIT Auditorium on Broadway (1871 Broadway)", True),
@@ -905,7 +905,7 @@ def front_of(kind, dist=12.0, fallback=(0, 0)):
 landmarks = [
     {"id": "nyit_guiliano", "name": "Edward Guiliano Global Center", "at": list(S(-73.98232, 40.76970)), "r": 24,
      "blurb": "1855 Broadway — flagship 12-storey building of NYIT's Manhattan campus. Library, Nada Marie Anid Art Gallery, architecture studios, ETIC, and School of Management.", "verification": "verified"},
-    {"id": "nyit_tech", "name": "New Technology Building", "at": list(S(-73.98295, 40.76990)), "r": 22,
+    {"id": "nyit_tech", "name": "16W", "at": list(S(-73.98295, 40.76990)), "r": 22,
      "blurb": "16 West 61st Street — 11-storey 1924 building housing Enrollment Services, Admissions, E-Sports & student clubs, The HIVE, Bloomberg Classroom, and 11th-floor auditorium.", "verification": "verified"},
     {"id": "nyit_sab", "name": "Student Activities Building", "at": list(S(-73.98236, 40.76953)), "r": 18,
      "blurb": "1849 Broadway — 2-storey student hub with Metro Café, student lounge, Bear Bytes, and Student Life right beside 1855 Broadway.", "verification": "verified"},

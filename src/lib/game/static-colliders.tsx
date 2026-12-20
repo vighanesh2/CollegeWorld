@@ -5,7 +5,8 @@ import { RigidBody, TrimeshCollider } from "@react-three/rapier";
 
 export type StaticShape =
   | { type: "cylinder"; x: number; y: number; z: number; halfHeight: number; radius: number }
-  | { type: "box"; x: number; y: number; z: number; hx: number; hy: number; hz: number; rotY: number };
+  | { type: "box"; x: number; y: number; z: number; hx: number; hy: number; hz: number; rotY: number }
+  | { type: "prism"; pts: readonly (readonly [number, number])[]; y0: number; y1: number };
 
 /**
  * Bakes thousands of simple static shapes (tree trunks, cars, lamp posts) into ONE trimesh
@@ -31,6 +32,23 @@ function bake(shapes: StaticShape[]) {
         quad(base + i * 2, base + j * 2, base + j * 2 + 1, base + i * 2 + 1);
       }
       for (let i = 1; i < n - 1; i++) idx.push(base + 1, base + i * 2 + 1, base + (i + 1) * 2 + 1);
+    } else if (s.type === "prism") {
+      const pts = s.pts;
+      const n = pts.length;
+      if (n < 3) continue;
+      for (let i = 0; i < n; i++) {
+        const [x, z] = pts[i];
+        verts.push(x, s.y0, z, x, s.y1, z);
+      }
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const [x0, z0] = pts[i];
+        const [x1, z1] = pts[j];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        if (dx * dx + dz * dz < 1e-6) continue;
+        quad(base + i * 2, base + j * 2, base + j * 2 + 1, base + i * 2 + 1);
+      }
     } else {
       const c = Math.cos(s.rotY);
       const sn = Math.sin(s.rotY);

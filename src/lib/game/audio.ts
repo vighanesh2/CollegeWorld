@@ -68,6 +68,7 @@ type AudioEngine = {
   time: number;
   birdTimer: number;
   cricketTimer: number;
+  sirenTimer: number;
   strideDist: number;
   stepSide: number;
   carGear: number;
@@ -333,6 +334,7 @@ function createEngine(): AudioEngine {
     time: 0,
     birdTimer: 2.0 + Math.random() * 2.5,
     cricketTimer: 1.2 + Math.random() * 2.0,
+    sirenTimer: 10 + Math.random() * 14,
     strideDist: 0.55,
     stepSide: 1,
     carGear: 0,
@@ -426,6 +428,99 @@ function triggerCricket(e: AudioEngine, now: number, gainScale: number): void {
     try {
       osc.disconnect();
       env.disconnect();
+      pan?.disconnect();
+    } catch {
+      /* ignore */
+    }
+  };
+}
+
+function triggerSiren(e: AudioEngine, now: number, gainScale: number): void {
+  const { ctx, master } = e;
+  // Distant Manhattan police/ambulance siren: wail (slow sweep) optionally shifting briefly into yelp.
+  const isYelpBurst = Math.random() < 0.35;
+  const dur = 5.5 + Math.random() * 3.8;
+  const startPan = (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.45);
+  const endPan = -startPan * (0.35 + Math.random() * 0.5);
+
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  osc1.type = "triangle";
+  osc2.type = "sine";
+
+  // Program smooth wail/yelp pitch contour
+  const lo = 610 + Math.random() * 55;
+  const hi = 1280 + Math.random() * 140;
+  const step = 0.08;
+  let phase = Math.random() * TWO_PI;
+  osc1.frequency.setValueAtTime(lo, now);
+  osc2.frequency.setValueAtTime(lo * 1.006, now);
+  for (let t = step; t <= dur; t += step) {
+    const useYelp = isYelpBurst && t > dur * 0.42 && t < dur * 0.68;
+    const rate = useYelp ? 3.2 : 0.28 + 0.04 * Math.sin(t * 0.5); // Hz cycle
+    phase += rate * step * TWO_PI;
+    const wave = 0.5 - 0.5 * Math.cos(phase);
+    // Gentle Doppler droop as the distant vehicle passes
+    const doppler = 1 - 0.05 * (t / dur);
+    const f = (lo + (hi - lo) * wave) * doppler;
+    osc1.frequency.linearRampToValueAtTime(f, now + t);
+    osc2.frequency.linearRampToValueAtTime(f * 1.006, now + t);
+  }
+
+  // Distance low-pass muffling (sounds blocks away between skyscrapers, never piercing)
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(820 + Math.random() * 340, now);
+  lp.Q.value = 0.8;
+
+  // Gentle fade-in / swell / fade-out envelope
+  const peak = (0.014 + Math.random() * 0.01) * gainScale;
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), now + dur * 0.36);
+  env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 0.85), now + dur * 0.64);
+  env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+  // Subtle single-tap street-canyon echo
+  const delay = ctx.createDelay(0.4);
+  delay.delayTime.value = 0.17 + Math.random() * 0.06;
+  const echoGain = ctx.createGain();
+  echoGain.gain.value = 0.28;
+
+  const pan = maybePanner(ctx, startPan);
+  if (pan) {
+    pan.pan.linearRampToValueAtTime(endPan, now + dur);
+    env.connect(pan);
+    echoGain.connect(pan);
+    pan.connect(master);
+  } else {
+    env.connect(master);
+    echoGain.connect(master);
+  }
+
+  const mix = ctx.createGain();
+  mix.gain.value = 0.55;
+  osc1.connect(mix);
+  osc2.connect(mix);
+  mix.connect(lp);
+  lp.connect(env);
+  env.connect(delay);
+  delay.connect(echoGain);
+
+  osc1.start(now + 0.01);
+  osc2.start(now + 0.01);
+  const stopAt = now + dur + 0.35;
+  osc1.stop(stopAt);
+  osc2.stop(stopAt);
+  osc1.onended = () => {
+    try {
+      osc1.disconnect();
+      osc2.disconnect();
+      mix.disconnect();
+      lp.disconnect();
+      env.disconnect();
+      delay.disconnect();
+      echoGain.disconnect();
       pan?.disconnect();
     } catch {
       /* ignore */
@@ -601,8 +696,15 @@ export function updateAudio(frame: AudioFrame): void {
     const cityLevel = urban * (0.095 + swell * 0.045) * cityDay * (inCar ? 0.45 : 1);
     e.cityFilter.frequency.setTargetAtTime(cityFreq, now, 0.25);
     e.cityGain.gain.setTargetAtTime(cityLevel, now, 0.3);
+    // Occasional distant drifting NYC siren
+    e.sirenTimer -= dt;
+    if (e.sirenTimer <= 0) {
+      triggerSiren(e, now, urban * (inCar ? 0.35 : 1) * (0.85 + 0.25 * (1 - nightFactor)));
+      e.sirenTimer = 24 + Math.random() * 28;
+    }
   } else {
     e.cityGain.gain.setTargetAtTime(0, now, 0.25);
+    e.sirenTimer = Math.min(e.sirenTimer, 14);
   }
 
   // 3. Daytime birdsong & nighttime crickets

@@ -212,6 +212,72 @@ export function concreteTexture() {
   });
 }
 
+/** Weathered mid-dark gray NYC concrete sidewalk slabs (kept separate from Old Westbury's `concreteTexture`). */
+export function urbanConcreteTexture() {
+  return make("urbanConcrete", 256, (ctx, s) => {
+    const rand = mulberry32(37);
+    ctx.fillStyle = "#5e615f";
+    ctx.fillRect(0, 0, s, s);
+    // Subtle 2x2 slab tone variation
+    const step = s / 2;
+    for (let gy = 0; gy < s; gy += step) {
+      for (let gx = 0; gx < s; gx += step) {
+        const delta = Math.round((rand() - 0.5) * 14);
+        ctx.fillStyle = `rgb(${94 + delta},${97 + delta},${95 + delta})`;
+        ctx.fillRect(gx, gy, step, step);
+      }
+    }
+    // Faint tileable weathering mottling
+    for (let i = 0; i < 42; i++) {
+      const cx = rand() * s;
+      const cy = rand() * s;
+      const r = 12 + rand() * 24;
+      const dark = rand() < 0.6;
+      ctx.fillStyle = dark
+        ? `rgba(44,46,45,${(0.04 + rand() * 0.045).toFixed(3)})`
+        : `rgba(116,118,115,${(0.03 + rand() * 0.035).toFixed(3)})`;
+      for (const ox of [-s, 0, s]) {
+        for (const oy of [-s, 0, s]) {
+          if (cx + ox + r < 0 || cx + ox - r > s || cy + oy + r < 0 || cy + oy - r > s) continue;
+          ctx.beginPath();
+          ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    // Crisp aggregate grain
+    for (let i = 0; i < 3600; i++) {
+      const v = 44 + Math.floor(rand() * 75);
+      ctx.fillStyle = `rgba(${v},${v + 1},${v},0.34)`;
+      const sz = 1 + rand() * 1.4;
+      ctx.fillRect(rand() * s, rand() * s, sz, sz);
+    }
+    // Dark expansion joints with subtle light inner bevel
+    for (let p = 0; p < s; p += step) {
+      ctx.strokeStyle = "rgba(28,30,30,0.6)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p + 0.5, 0);
+      ctx.lineTo(p + 0.5, s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p + 0.5);
+      ctx.lineTo(s, p + 0.5);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(132,135,132,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p + 2, 0);
+      ctx.lineTo(p + 2, s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p + 2);
+      ctx.lineTo(s, p + 2);
+      ctx.stroke();
+    }
+  });
+}
+
 /** Asphalt with fine aggregate. */
 export function asphaltTexture() {
   return make("asphalt", 256, (ctx, s) => {

@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { pointInPolygon, type Campus, type RoadData, type XZ } from "@/lib/game/campus-data";
 import { applyLookToMaterial } from "@/lib/game/look-uniforms";
-import { asphaltTexture, concreteTexture } from "@/lib/game/textures";
+import { asphaltTexture, concreteTexture, urbanConcreteTexture } from "@/lib/game/textures";
 import { at, mansionLayout } from "@/lib/game/mansion";
 import { addSurface } from "@/lib/game/surface-height";
 
@@ -247,7 +247,7 @@ export function Roads({ campus }: { campus: Campus }) {
     }
     const asphaltTex = asphaltTexture().clone();
     asphaltTex.needsUpdate = true;
-    const concreteTex = concreteTexture().clone();
+    const concreteTex = (isUrban ? urbanConcreteTexture() : concreteTexture()).clone();
     concreteTex.needsUpdate = true;
     const common = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
     const asphalt = toGeometry(A);
@@ -259,7 +259,7 @@ export function Roads({ campus }: { campus: Campus }) {
       asphalt: applyLookToMaterial(
         new THREE.MeshStandardMaterial({
           map: asphaltTex,
-          ...(isUrban ? { color: "#b6bbc2" } : {}),
+          ...(isUrban ? { color: "#969ca4" } : {}),
           roughness: 0.95,
           ...common,
           polygonOffsetFactor: -3,
@@ -268,7 +268,7 @@ export function Roads({ campus }: { campus: Campus }) {
       ),
       curb: applyLookToMaterial(
         new THREE.MeshStandardMaterial({
-          color: isUrban ? "#c8c3b8" : "#b9b2a4",
+          color: isUrban ? "#565855" : "#b9b2a4",
           roughness: 0.9,
           ...common,
           polygonOffsetFactor: -1,
@@ -278,7 +278,7 @@ export function Roads({ campus }: { campus: Campus }) {
       concrete: applyLookToMaterial(
         new THREE.MeshStandardMaterial({
           map: concreteTex,
-          roughness: 0.9,
+          roughness: isUrban ? 0.94 : 0.92,
           ...common,
           polygonOffsetFactor: -4,
           polygonOffsetUnits: -4,

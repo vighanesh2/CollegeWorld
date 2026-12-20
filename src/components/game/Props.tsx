@@ -8,7 +8,7 @@ import { pointInPolygon, type Campus, type ShuttleData } from "@/lib/game/campus
 import { flattenModel, tameMaterials, type FlatModel } from "@/lib/game/model-utils";
 import { StaticShapes, type StaticShape } from "@/lib/game/static-colliders";
 import { live } from "@/lib/store/game-store";
-import { ParkedCars } from "./Cars";
+import { CampusTraffic, ParkedCars } from "./Cars";
 
 /** User-supplied bench models (baked by scripts/prepare_props.mjs). */
 const BENCH_STREET = "/models/bench-street.glb"; // black steel slats with backrest
@@ -541,6 +541,7 @@ export function Props({ campus, shadows }: { campus: Campus; shadows: boolean })
       <Suspense fallback={null}>
         <ParkedCars campus={campus} shadows={shadows} />
       </Suspense>
+      {campus.theme !== "urban" && <CampusTraffic campus={campus} />}
       {campus.theme !== "urban" && (
         <Suspense fallback={null}>
           <PathFurniture campus={campus} shadows={shadows} />

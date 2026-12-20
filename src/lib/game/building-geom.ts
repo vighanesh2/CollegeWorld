@@ -281,7 +281,12 @@ export function wallMat(surface: WallSurface, hex: string, repeat = 0.5, roughne
   }
   const effectiveRoughness =
     metalness === 0 && surface !== "flat" ? Math.min(0.95, Math.max(0.9, roughness)) : roughness;
-  const m = new THREE.MeshStandardMaterial({ color: hex, map, roughness: effectiveRoughness, metalness });
+  // Three.js warns if `map` is passed as `undefined` (flat finishes have no texture).
+  const m = new THREE.MeshStandardMaterial(
+    map
+      ? { color: hex, map, roughness: effectiveRoughness, metalness }
+      : { color: hex, roughness: effectiveRoughness, metalness },
+  );
   applyLookToMaterial(m, { bounce: 1.0, gradMinY: -2, gradMaxY: 14, gradDark: 0.14 });
   matCache.set(key, m);
   return m;

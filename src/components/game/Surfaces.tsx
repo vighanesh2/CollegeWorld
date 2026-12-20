@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { AreaKind, Campus, XZ } from "@/lib/game/campus-data";
 import { inStadium, stadiumLayout } from "@/lib/game/stadium";
 import { addSurface } from "@/lib/game/surface-height";
+import { applyLookToMaterial } from "@/lib/game/look-uniforms";
 import { asphaltTexture, concreteTexture, paverTexture } from "@/lib/game/textures";
 
 /**
@@ -104,7 +105,13 @@ export function Surfaces({ campus }: { campus: Campus }) {
   const meshes = useMemo(() => {
     const isUrban = campus.theme === "urban";
     const of = (k: AreaKind) => campus.areas.filter((a) => a.kind === k).map((a) => a.pts);
-    const plaza = of("plaza");
+    const mon = isUrban ? campus.props?.monument : undefined;
+    const plaza = of("plaza").filter((pts) => {
+      if (!mon || pts.length === 0) return true;
+      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+      const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      return Math.hypot(cx - mon.x, cz - mon.z) > 26;
+    });
     const parking = of("parking");
     const courts = of("court");
     // The President's Stadium track is drawn by <Stadium>; keep any other tracks.
@@ -121,7 +128,10 @@ export function Surfaces({ campus }: { campus: Campus }) {
       { g: outline(campus, parking, 0.18, 0.08), m: new THREE.MeshStandardMaterial({ color: "#e3b52a", ...off(-4) }) },
       {
         g: drape(campus, plaza, 0.06, isUrban ? 1 / 4 : 1 / 3),
-        m: new THREE.MeshStandardMaterial({ map: paver, ...(isUrban ? { color: "#e4e0d8" } : {}), roughness: 0.9, ...off(-2) }),
+        m: applyLookToMaterial(
+          new THREE.MeshStandardMaterial({ map: paver, ...(isUrban ? { color: "#6c6a65" } : {}), roughness: 0.92, ...off(-2) }),
+          { bounce: 0.15 },
+        ),
       },
       { g: drape(campus, courts, 0.05, 1 / 10), m: new THREE.MeshStandardMaterial({ color: "#3f6b8f", roughness: 0.9, ...off(-2) }) },
       { g: outline(campus, courts, 0.1, 0.08), m: new THREE.MeshStandardMaterial({ color: "#eef2f4", ...off(-4) }) },
@@ -130,7 +140,6 @@ export function Surfaces({ campus }: { campus: Campus }) {
     // Filled surfaces carry vehicles (lib/game/surface-height.ts); painted outlines are too thin to matter.
     for (const [i, x] of list.entries()) if (i !== 1 && i !== 4) addSurface(campus, x.g);
     if (isUrban) {
-      const mon = campus.props?.monument;
       const water = of("water").filter((pts) => {
         if (!mon || pts.length === 0) return true;
         const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;

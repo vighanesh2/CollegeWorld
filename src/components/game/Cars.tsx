@@ -5,6 +5,9 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { Campus } from "@/lib/game/campus-data";
 import { CAR_MODELS, useCarLodModels, useCarModels } from "@/lib/game/car-models";
+import { extraParkedCars } from "@/lib/game/extra-cars";
+import { inMayfestStreet } from "./Mayfest";
+import { rideHeight } from "@/lib/game/surface-height";
 import { applyDistanceFade, fadeBand } from "@/lib/game/lod-fade";
 import { StaticShapes, type StaticShape } from "@/lib/game/static-colliders";
 import { live, useGame } from "@/lib/store/game-store";
@@ -67,8 +70,11 @@ export function ParkedCars({ campus, shadows }: { campus: Campus; shadows: boole
   const taken = useMemo(() => new Set(takenList), [takenList]);
 
   const cars = useMemo<ParkedCar[]>(() => {
-    const models = assignModels(campus.cars);
-    return campus.cars.map(([x, z, facing], i) => ({
+    const spots = (campus.theme === "urban" ? [...campus.cars, ...extraParkedCars(campus)] : campus.cars).filter(
+      ([x, z]) => campus.theme !== "urban" || !inMayfestStreet(x, z),
+    );
+    const models = assignModels(spots);
+    return spots.map(([x, z, facing], i) => ({
         x,
         z,
         y: campus.heightAt(x, z),
@@ -240,6 +246,112 @@ export function ParkedCars({ campus, shadows }: { campus: Campus; shadows: boole
         )}
       </group>
       <StaticShapes shapes={shapes} />
+    </group>
+  );
+}
+
+const CAMPUS_CAR_COUNT = 8;
+const _carM = new THREE.Matrix4();
+const _carQ = new THREE.Quaternion();
+const _carP = new THREE.Vector3();
+const _carS = new THREE.Vector3(1, 1, 1);
+const _carUp = new THREE.Vector3(0, 1, 0);
+
+type CampusRoute = { pts: [number, number][]; cum: number[]; len: number };
+
+function campusRoutes(campus: Campus): CampusRoute[] {
+  const routes: CampusRoute[] = [];
+  for (const road of campus.roads) {
+    if (road.kind !== "road" || road.w < 5.5 || road.pts.length < 2) continue;
+    const cum = [0];
+    let len = 0;
+    for (let i = 1; i < road.pts.length; i++) {
+      len += Math.hypot(road.pts[i][0] - road.pts[i - 1][0], road.pts[i][1] - road.pts[i - 1][1]);
+      cum.push(len);
+    }
+    if (len < 70) continue;
+    const mid = road.pts[Math.floor(road.pts.length / 2)];
+    if (Math.hypot(mid[0] - campus.spawn.x, mid[1] - campus.spawn.z) > 420) continue;
+    routes.push({ pts: road.pts, cum, len });
+    if (routes.length >= 6) break;
+  }
+  return routes;
+}
+
+function sampleCampusRoute(route: CampusRoute, s: number) {
+  const d = ((s % route.len) + route.len) % route.len;
+  let i = 1;
+  while (i < route.cum.length - 1 && route.cum[i] < d) i++;
+  const a = route.pts[i - 1];
+  const b = route.pts[i];
+  const span = route.cum[i] - route.cum[i - 1] || 1;
+  const t = (d - route.cum[i - 1]) / span;
+  return {
+    x: a[0] + (b[0] - a[0]) * t,
+    z: a[1] + (b[1] - a[1]) * t,
+    ux: (b[0] - a[0]) / span,
+    uz: (b[1] - a[1]) / span,
+  };
+}
+
+/** A few moving cars on Old Westbury roads. Visual only, so they do not block the player. */
+export function CampusTraffic({ campus }: { campus: Campus }) {
+  const body = useRef<THREE.InstancedMesh>(null);
+  const cabin = useRef<THREE.InstancedMesh>(null);
+  const routes = useMemo(() => campusRoutes(campus), [campus]);
+  const cars = useRef(
+    Array.from({ length: CAMPUS_CAR_COUNT }, (_, i) => ({
+      route: i % Math.max(1, routes.length),
+      s: hash(i, 2) * 40,
+      dir: (i % 2 === 0 ? 1 : -1) as 1 | -1,
+      speed: 7 + hash(i, 5) * 3,
+      lane: i % 2 === 0 ? 1.5 : -1.5,
+    })),
+  );
+  const geoms = useMemo(
+    () => ({
+      body: new THREE.BoxGeometry(1.7, 0.55, 4.1),
+      cabin: new THREE.BoxGeometry(1.5, 0.42, 1.8),
+    }),
+    [],
+  );
+  const mats = useMemo(
+    () => ({
+      body: new THREE.MeshLambertMaterial({ color: "#8d2f2c" }),
+      cabin: new THREE.MeshLambertMaterial({ color: "#d5dde4" }),
+    }),
+    [],
+  );
+
+  useFrame((_, dt) => {
+    if (!body.current || !cabin.current || routes.length === 0) return;
+    const step = Math.min(dt, 0.05);
+    for (let i = 0; i < cars.current.length; i++) {
+      const car = cars.current[i];
+      const route = routes[car.route % routes.length];
+      car.s += car.dir * car.speed * step;
+      const at = sampleCampusRoute(route, car.s);
+      const fx = at.ux * car.dir;
+      const fz = at.uz * car.dir;
+      const x = at.x + -fz * car.lane;
+      const z = at.z + fx * car.lane;
+      const y = rideHeight(campus, x, z);
+      const yaw = Math.atan2(fx, fz);
+      _carQ.setFromAxisAngle(_carUp, yaw);
+      _carM.compose(_carP.set(x, y + 0.42, z), _carQ, _carS);
+      body.current.setMatrixAt(i, _carM);
+      _carM.compose(_carP.set(x, y + 0.86, z), _carQ, _carS);
+      cabin.current.setMatrixAt(i, _carM);
+    }
+    body.current.instanceMatrix.needsUpdate = true;
+    cabin.current.instanceMatrix.needsUpdate = true;
+  });
+
+  if (campus.theme === "urban" || routes.length === 0) return null;
+  return (
+    <group>
+      <instancedMesh ref={body} args={[geoms.body, mats.body, CAMPUS_CAR_COUNT]} frustumCulled={false} />
+      <instancedMesh ref={cabin} args={[geoms.cabin, mats.cabin, CAMPUS_CAR_COUNT]} frustumCulled={false} />
     </group>
   );
 }

@@ -176,7 +176,7 @@ const KEYFRAMES: readonly SkyKeyframe[] = [
     bounce: lin(0.13, 0.09, 0.052),
     hemiSky: srgb("#d6e9ff"),
     hemiGround: srgb("#859472"),
-    hemiIntensity: 1.28,
+    hemiIntensity: 1.58,
     sunColor: srgb("#fff1d6"),
   },
   {
@@ -192,7 +192,7 @@ const KEYFRAMES: readonly SkyKeyframe[] = [
     bounce: lin(0.14, 0.098, 0.056),
     hemiSky: srgb("#dcecff"),
     hemiGround: srgb("#8c9a78"),
-    hemiIntensity: 1.35,
+    hemiIntensity: 1.65,
     sunColor: srgb("#fff7e8"),
   },
   {
@@ -208,7 +208,7 @@ const KEYFRAMES: readonly SkyKeyframe[] = [
     bounce: lin(0.15, 0.10, 0.056),
     hemiSky: srgb("#dce9fa"),
     hemiGround: srgb("#8d9470"),
-    hemiIntensity: 1.3,
+    hemiIntensity: 1.56,
     sunColor: srgb("#fff0d4"),
   },
   {

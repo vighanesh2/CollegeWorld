@@ -41,6 +41,8 @@ const MODELS = [
   { src: "ford_ranger_2019_blue", out: "car-ranger", tris: 4000 },
   { src: "generic_car", out: "car-generic", tris: 14000 },
   { src: "cartoon_sports_car", out: "car-cartoon", tris: 12000, drop: /^TARMAC$/ },
+  // NYC Yellow Cab (CC-BY-4.0 by Nieve5677).
+  { src: "ford_crown_victoria_new_york_taxi_yellow_cab", out: "car-taxi", tris: 10000, drop: /^(wood|gauge|radio)$/i },
   // Grass tuft patch (vertex-coloured brush strokes), instanced over lawns near the camera.
   { src: "grass", out: "grass", tris: 1200 },
   // "Patch of Grass" (9,437 separate blades on a soil square): drop the soil, thin the blades
@@ -96,7 +98,7 @@ async function simplifyMaterials(doc) {
         mat.setBaseColorTexture(null);
       }
     }
-    if (/glass|window|cristal|windshield/i.test(mat.getName())) {
+    if (!/^[ro]_glass$/i.test(mat.getName()) && /glass|window|cristal|windshield/i.test(mat.getName())) {
       mat.setAlphaMode("BLEND");
       mat.setBaseColorFactor([0.08, 0.1, 0.12, 0.55]);
       mat.setBaseColorTexture(null);
